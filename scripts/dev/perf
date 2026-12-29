@@ -31,7 +31,8 @@
 #                                         speed, without the accessibility calls of `smooth`: rows never shown (first), the same
 #                                         way again (again), back (back), and 100 rows with everything about them cached (warm);
 #                                         per pass, frames, the times between them, CPU, and what was decoded, built, measured
-#                                         (SCROLL_PASSES: first,back,... for others or another order; SCROLL_SESSION: long; SCROLL_ARGS: extra launch arguments; PROFILE=1: Time Profiler on
+#                                         (INVALID: another app was in front, leave the Mac alone; SCROLL_PASSES: first,back,... for others or another order; SCROLL_SESSION: long;
+#                                         SCROLL_ARGS: extra launch arguments, e.g. -scrollBenchPointer YES; PROFILE=1: Time Profiler on
 #                                         run 1, PROFILE_AFTER seconds after launch for PROFILE_SECS)
 #   scripts/dev/perf resize NAME [RUNS]   a live resize of the bench Session's window (the app's -resizeBenchPath:
 #                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):

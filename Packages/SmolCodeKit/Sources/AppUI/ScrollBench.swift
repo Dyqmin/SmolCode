@@ -51,7 +51,9 @@ enum ScrollCounters {
 /// `-scrollBenchPasses first,back,...` runs others, or in another order; each starts from its own end of the transcript.
 /// One line each goes to FILE: frames, missed ones and how many of those had a new row in them, the times between frames, CPU
 /// time, what the rest of the Mac used meanwhile (`others`, of all cores: a pass next to a busy one says nothing about the
-/// app), its heat, the app's memory, and `ScrollCounters`. A pass that didn't get to its end in a minute says `INVALID`.
+/// app), its heat, the app's memory, and `ScrollCounters`. A pass that didn't get to its end in a minute says `INVALID`, and so
+/// does one during which another app was in front (`front=NO`; a system alert is enough): macOS then runs this one slowly, and it
+/// misses half of its frames. `-scrollBenchPointer YES` puts the pointer over the transcript first, as someone scrolling has it.
 /// `-scrollBenchQuit YES` quits the app after. `scripts/dev/perf scroll` runs it.
 @MainActor
 final class ScrollBench: NSObject {
@@ -79,6 +81,7 @@ final class ScrollBench: NSObject {
     /// The time since the frame before, the frames missed in it, and whether a row was given to the table in it.
     private var gaps: [(ms: Double, missed: Int, row: Bool)] = []
     private var shown = 0
+    private var inFront = true
     private var lines: [String] = []
 
     static func startIfAsked() {
@@ -99,6 +102,10 @@ final class ScrollBench: NSObject {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }), let view = window.contentView,
               let table = SwitchBench.transcript(in: view) else { write("error=no-transcript"); return }
         self.table = table
+        if UserDefaults.standard.bool(forKey: "scrollBenchPointer"), let clip, let screen = NSScreen.screens.first {
+            let middle = window.convertPoint(toScreen: clip.convert(NSPoint(x: clip.bounds.midX, y: clip.bounds.midY), to: nil))
+            CGWarpMouseCursorPosition(CGPoint(x: middle.x, y: screen.frame.maxY - middle.y))
+        }
         ScrollCounters.isOn = true
         let link = view.displayLink(target: self, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
@@ -117,6 +124,7 @@ final class ScrollBench: NSObject {
             self.cpu = SwitchBench.cpuMilliseconds()
             self.last = 0
             self.shown = 0
+            self.inFront = true
             self.ticks = Self.systemTicks()
             self.began = CACurrentMediaTime()
         }
@@ -139,6 +147,7 @@ final class ScrollBench: NSObject {
         guard began > 0, let pass = passes.first, let clip else { return }
         let now = link.timestamp
         defer { last = now }
+        inFront = inFront && NSApp.isActive
         guard last > 0 else { return }
         // By this frame's own length: a display changes its rate as it likes.
         let frame = max(link.targetTimestamp - link.timestamp, 1.0 / 240)
@@ -186,9 +195,9 @@ final class ScrollBench: NSObject {
         let missed = gaps.reduce(0) { $0 + $1.missed }, withRow = gaps.reduce(0) { $0 + ($1.row ? $1.missed : 0) }
         let now = Self.systemTicks(), cores = Double(ProcessInfo.processInfo.activeProcessorCount)
         let others = (now.busy - ticks.busy) / max(now.all - ticks.all, 1) * 100 - used / 1000 / max(CACurrentMediaTime() - began, 0.001) / cores * 100
-        lines.append(String(format: "%@%@ frames=%d missed=%d (%.1f%%) missed_with_row=%d p50_ms=%.1f p95_ms=%.1f p99_ms=%.1f longest_ms=%.0f cpu_ms=%.0f others=%.0f%% heat=%d mb=%.0f shown=%d cells_made=%d show_ms=%.0f row_p50_ms=%.1f row_p95_ms=%.1f row_max_ms=%.1f hits=%d misses=%d decode_ms=%.0f texts=%d text_ms=%.0f measured=%d measure_ms=%.0f",
-                            pass.name, valid ? "" : " INVALID", gaps.count, missed, Double(missed) / Double(max(gaps.count + missed, 1)) * 100, withRow,
-                            at(0.5, times), at(0.95, times), at(0.99, times), times.last ?? 0, used, others, ProcessInfo.processInfo.thermalState.rawValue, Self.megabytes(),
+        lines.append(String(format: "%@%@ frames=%d missed=%d (%.1f%%) missed_with_row=%d p50_ms=%.1f p95_ms=%.1f p99_ms=%.1f longest_ms=%.0f cpu_ms=%.0f others=%.0f%% front=%@ heat=%d mb=%.0f shown=%d cells_made=%d show_ms=%.0f row_p50_ms=%.1f row_p95_ms=%.1f row_max_ms=%.1f hits=%d misses=%d decode_ms=%.0f texts=%d text_ms=%.0f measured=%d measure_ms=%.0f",
+                            pass.name, valid && inFront ? "" : " INVALID", gaps.count, missed, Double(missed) / Double(max(gaps.count + missed, 1)) * 100, withRow,
+                            at(0.5, times), at(0.95, times), at(0.99, times), times.last ?? 0, used, others, inFront ? "YES" : "NO", ProcessInfo.processInfo.thermalState.rawValue, Self.megabytes(),
                             c.shown, c.made, c.show, at(0.5, rows), at(0.95, rows), rows.last ?? 0, c.hits, c.misses, c.decode, c.texts, c.text, c.measured, c.measure))
     }
 
