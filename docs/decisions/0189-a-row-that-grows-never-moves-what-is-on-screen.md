@@ -1,9 +1,9 @@
 ---
 number: 0189
 title: A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length
-status: proposed
+status: accepted
 date: 2026-12-22
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md]
 ---
 ## Decision

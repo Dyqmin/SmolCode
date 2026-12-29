@@ -167,7 +167,7 @@
 - [0186](0186-jetbrains-islands-is-the-default-theme.md) — JetBrains Islands is the default theme, and the old default is called Stone — accepted
 - [0187](0187-session-names-given-in-the-app.md) — Renaming a Session names it in the app only — accepted
 - [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted
-- [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — proposed
+- [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — accepted
 - [0190](0190-flat-panels-each-with-its-own-bar.md) — The panels are flat and fill the window, each with a bar of its own, and scroll bars show only while used — accepted
 - [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — superseded by 0202
 - [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — superseded by 0202
