@@ -53,7 +53,8 @@
 #                                         turn, 5 rounds, RUNS times (default 2): per Session, from the selection to the
 #                                         frame that shows its rows (shown_ms; first visit apart: _cold), the longest
 #                                         frame gap (hitch_ms) and CPU per switch (SWITCH_SESSIONS: IDs, comma-separated;
-#                                         SWITCH_ARGS: extra launch arguments; PROFILE=1: Time Profiler on run 1)
+#                                         SWITCH_ARGS: extra launch arguments; PROFILE=1: Time Profiler on run 1; SWITCH_MARKED=1: 8 Sessions with
+#                                         rows at the same offsets and their own text, read on every frame: foreign= must be 0; not for timing)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -419,6 +420,25 @@ PY
     need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-2}; sup=$PERF/support-$n
     if [ ! -d $sup ]; then  # a fresh support folder indexes the fixtures first
       mkdir -p $sup; launch $n $sup $PERF/projects $BENCH_SESSION; sleep 8; kill $(pid_of $n); sleep 2
+    fi
+    if [ -n "$SWITCH_MARKED" ]; then
+      python3 - $PERF/projects <<'PY'
+import json, os, sys
+folder = os.path.join(sys.argv[1], "-Users-test-code-marked"); os.makedirs(folder, exist_ok=True)
+for s in range(8):
+    sid = f"a{s}a{s}a{s}a{s}-0000-4000-8000-000000000000"; mark = "mark-" + sid[:8]; parent = None
+    with open(os.path.join(folder, sid + ".jsonl"), "w") as f:
+        for i in range(120):
+            user = i % 2 == 0; uuid = f"{s}{i:07d}-0000-4000-8000-000000000000"
+            text = f"{mark} prompt {i:03d}" if user else f"{mark} reply {i:03d}\n\nA paragraph after it.\n\n- one\n- two"
+            message = {"role": "user", "content": text} if user else {"id": f"msg_{s}{i:03d}", "role": "assistant", "model": "claude-opus-5-6",
+                                                                       "content": [{"type": "text", "text": text}]}
+            f.write(json.dumps({"parentUuid": parent, "isSidechain": False, "type": "user" if user else "assistant", "uuid": uuid,
+                                "timestamp": "2026-12-01T10:00:00.000Z", "sessionId": sid, "cwd": "/Users/test/code/marked", "message": message}) + "\n")
+            parent = uuid
+PY
+      SWITCH_SESSIONS=$(for i in 0 1 2 3 4 5 6 7; do printf 'a%sa%sa%sa%s-0000-4000-8000-000000000000,' $i $i $i $i; done | sed 's/,$//')
+      SWITCH_ARGS="-switchBenchMarks YES -switchBenchGap 0.15 -switchBenchRounds 15 $SWITCH_ARGS"
     fi
     for run in $(seq 1 $runs); do
       out=$PERF/switch-$n-$run.txt; rm -f $out

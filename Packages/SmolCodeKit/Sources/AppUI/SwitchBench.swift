@@ -11,7 +11,9 @@ import AppCore
 /// of each Session is reported apart (`_cold`): the later ones find the file in the page cache. `wrong` counts the frames
 /// that still showed another Session's rows, `blank` those that showed none, or a table without its rows' views yet. With `-switchBenchScroll F` each Session is
 /// scrolled to F of its length at its first visit, and `moved_pt` is the furthest what was read then is from its place at a
-/// later one (-1: another row). One line per Session and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
+/// later one (-1: another row). With `-switchBenchMarks YES`, for Sessions whose every prompt and reply holds `mark-<ID's first 8>`
+/// (`perf switch` with SWITCH_MARKED=1), the text in the cells on screen is read on every frame: `foreign` counts the frames with
+/// another Session's, `read` those where text was there to check. One line per Session and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
 @MainActor
 final class SwitchBench: NSObject {
     private static var started = false
@@ -22,11 +24,12 @@ final class SwitchBench: NSObject {
     private var link: CADisplayLink?
     private weak var window: NSWindow?
 
-    private struct Sample { var id: SessionID; var cold: Bool; var select = 0.0, rows = -1.0, shown = -1.0, hitch = 0.0, cpu = 0.0, wrong = 0, blank = 0, moved: Double? }
+    private struct Sample { var id: SessionID; var cold: Bool; var select = 0.0, rows = -1.0, shown = -1.0, hitch = 0.0, cpu = 0.0, wrong = 0, blank = 0, foreign = 0, read = 0, moved: Double? }
     private var samples: [Sample] = []
     private var current: Sample?
     private var t0 = 0.0, cpu0 = 0.0, lastFrame = 0.0
     private var places: [SessionID: (row: Int, y: CGFloat)] = [:]
+    private let marks = UserDefaults.standard.bool(forKey: "switchBenchMarks")
     private let scrollTo = UserDefaults.standard.double(forKey: "switchBenchScroll")
     private var visited: Set<SessionID> = []
 
@@ -94,6 +97,11 @@ final class SwitchBench: NSObject {
         let ms = { (t: Double) in (t - self.t0) * 1000 }
         if s.shown < 0 || ms(now) < s.shown + 500 { s.hitch = max(s.hitch, (now - lastFrame) * 1000) }
         lastFrame = now
+        if marks, let table = window?.contentView.flatMap(Self.transcript(in:)) {
+            let texts = Self.texts(table), own = "mark-" + s.id.rawValue.prefix(8)
+            if !texts.isEmpty { s.read += 1 }
+            if texts.contains(where: { !$0.contains(own) }) { s.foreign += 1 }
+        }
         if s.shown < 0, let transcript = AppModel.current?.transcript, transcript.sessionID == s.id {
             if s.rows < 0, !transcript.rows.isEmpty { s.rows = ms(now) }
             let table = window?.contentView.flatMap(Self.transcript(in:))
@@ -119,12 +127,13 @@ final class SwitchBench: NSObject {
         func line(_ name: String, _ all: [Sample]) -> String {
             let cold = all.filter(\.cold), warm = all.filter { !$0.cold }
             let shown = warm.map(\.shown).sorted(), moved = warm.compactMap(\.moved)
-            return String(format: "%@ switches=%d shown_cold_ms=%.0f shown_ms=%.1f shown_max_ms=%.0f rows_ms=%.1f select_ms=%.2f hitch_cold_ms=%.0f hitch_ms=%.1f hitch_max_ms=%.0f cpu_ms=%.0f missed=%d wrong=%d blank=%.1f moved_pt=%@",
+            return String(format: "%@ switches=%d shown_cold_ms=%.0f shown_ms=%.1f shown_max_ms=%.0f rows_ms=%.1f select_ms=%.2f hitch_cold_ms=%.0f hitch_ms=%.1f hitch_max_ms=%.0f cpu_ms=%.0f missed=%d wrong=%d blank=%.1f moved_pt=%@%@",
                           name, all.count, mean(cold.map(\.shown)), mean(shown), shown.last ?? -1, mean(warm.map(\.rows)),
                           mean(all.map(\.select)), mean(cold.map(\.hitch)), mean(warm.map(\.hitch)),
                           warm.map(\.hitch).max() ?? -1, mean(warm.map(\.cpu)), all.filter { $0.shown < 0 }.count,
                           all.map(\.wrong).reduce(0, +), mean(warm.map { Double($0.blank) }),
-                          moved.isEmpty ? "none" : moved.contains(-1) ? "-1" : String(format: "%.1f", moved.max()!))
+                          moved.isEmpty ? "none" : moved.contains(-1) ? "-1" : String(format: "%.1f", moved.max()!),
+                          marks ? " foreign=\(all.map(\.foreign).reduce(0, +)) read=\(all.map(\.read).reduce(0, +))" : "")
         }
         var lines = ids.map { id in line(String(id.rawValue.prefix(8)), samples.filter { $0.id == id }) }
         lines.append(line("all", samples))
@@ -149,6 +158,13 @@ final class SwitchBench: NSObject {
     private static func place(_ table: NSTableView) -> (row: Int, y: CGFloat) {
         let row = table.rows(in: table.visibleRect).lowerBound
         return (row, table.rect(ofRow: row).minY - table.visibleRect.minY)
+    }
+
+    /// The text of the prompts and replies in the visible rows' cells.
+    private static func texts(_ table: NSTableView) -> [String] {
+        func walk(_ v: NSView) -> [String] { (v as? NSTextView).map { $0.string.isEmpty ? [] : [$0.string] } ?? v.subviews.flatMap(walk) }
+        let visible = table.rows(in: table.visibleRect)
+        return (visible.lowerBound..<visible.upperBound).flatMap { table.view(atColumn: 0, row: $0, makeIfNecessary: false).map(walk) ?? [] }
     }
 
     /// Whether the rows in the table's visible part have their views.
