@@ -57,11 +57,10 @@ final class TranscriptScrollView: PanelScrollView {
 
 extension NSWindow {
     /// As if the pointer had moved where it is: turning cursor rects back on, AppKit doesn't look what's under it, and it kept its
-    /// look until it moved.
+    /// look until it moved. Not with a menu or another window over this one there, nor while a selection is dragged out.
     func lookUnderPointer() {
-        let point = mouseLocationOutsideOfEventStream
-        guard contentView?.frame.contains(point) == true,
-              let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        guard NSEvent.pressedMouseButtons == 0, NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == windowNumber,
+              let event = NSEvent.mouseEvent(with: .mouseMoved, location: mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
         sendEvent(event)
     }

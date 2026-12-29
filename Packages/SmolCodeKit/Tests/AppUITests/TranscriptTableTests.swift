@@ -23,6 +23,11 @@ struct TranscriptTableTests {
     private final class ResizingWindow: NSWindow {
         var resizing = false
         override var inLiveResize: Bool { resizing }
+        var pointerMoves = 0
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .mouseMoved { pointerMoves += 1 }
+            super.sendEvent(event)
+        }
     }
 
     private struct Shown {
@@ -598,6 +603,15 @@ struct TranscriptTableTests {
         shown = nil
         try await Task.sleep(for: .milliseconds(50))
         #expect(coordinator == nil && window.areCursorRectsEnabled)
+    }
+
+    /// The pointer is where the window is, but something else is in front there (this window isn't on screen at all).
+    @Test func theLookUnderThePointerIsOnlyTheFrontWindows() {
+        let at = NSEvent.mouseLocation
+        let window = ResizingWindow(contentRect: NSRect(x: at.x - 100, y: at.y - 100, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.lookUnderPointer()
+        #expect(window.pointerMoves == 0)
     }
 
     /// Hovering moves nothing: rows are as tall as they were measured before their bar is built, with it, and after.

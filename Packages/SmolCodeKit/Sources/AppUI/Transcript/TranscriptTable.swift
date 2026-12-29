@@ -402,7 +402,7 @@ struct TranscriptTable: NSViewRepresentable {
                               top: top, topY: top >= 0 ? readTop - table.rect(ofRow: top).minY : 0)
         }
 
-        /// While the user scrolls, no row shows its action bar and the pointer keeps its look, in the whole window: rows slide by under it,
+        /// While the user scrolls, no other row shows its action bar and the pointer keeps its look, in the whole window: rows slide by under it,
         /// and to set its look AppKit asked the window server on every frame which window it's over, 3 ms of waiting.
         private var isScrolling = false {
             didSet {

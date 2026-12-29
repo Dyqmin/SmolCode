@@ -239,8 +239,8 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   just shown, the one on the side it came from (`TranscriptScrollPosition.currentAnchor(changing:shown:)`). While the user scrolls, `TranscriptRowsAhead` measures
   the next 8 rows in that direction, as many as each frame leaves time for, by the display's own clock (`CADisplayLink`, paused once the
   scroll rests for 0.1 s), so a new row only has to be shown. Until it rests, or the transcript is hidden
-  (`Coordinator.isScrolling`), the window's cursor rects are off and hovered rows show no action bar yet (`HoverState`): rows slide by under
-  the pointer. A bar is only its
+  (`Coordinator.isScrolling`), the window's cursor rects are off and the action bar that shows stays the one that shows (`HoverState`): rows slide
+  by under the pointer. A bar is only its
   room (`HoverBar`) until it first shows, then stays, invisible, while the cell shows the row. The last 8 rows are always
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under

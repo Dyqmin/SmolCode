@@ -37,8 +37,8 @@ affects: [docs/architecture/read-model.md]
   display's own clock, which runs only while the user scrolls. Not while the transcript bounces at an end, or has rows the table hasn't heard of.
   Decoded, built, measured and shown in one frame, a row took longer than the 8 ms a 120 Hz display gives. It isn't the background measuring
   turned down below: that went through whole transcripts nobody might scroll.
-- **Extended 2026-12-29: while the transcript scrolls no row shows its action bar, and the pointer keeps its look**, until it rests for a
-  tenth of a second. The rows slide by
+- **Extended 2026-12-29: while the transcript scrolls no other row shows its action bar, and the pointer keeps its look**, until it rests for a
+  tenth of a second. A bar that shows already stays with its row. The rows slide by
   under it, and each showed its action bar for a moment, which took a frame or two; and to set the pointer's look AppKit asked the window
   server on every frame which window it's over, 3 ms of waiting. So hovered rows show their bar once the scroll rests, a bar is only its room
   until it first shows (hidden ones took a millisecond of the frame that brought the row on screen), and the window's cursor rects are off meanwhile. They're the
@@ -70,4 +70,3 @@ the error per row, added up, is 60 % smaller. The knob can still move a little: 
 - **Tried for the same, and no frame fewer was missed once the above was in** (2026-12-29): text drawn in larger chunks (more missed), markers and code cards
   drawn from cached lines, tracking areas kept instead of made again, no safe areas (2 to 3 % less CPU) and no constraint updates (6 %) in the cells'
   hosting views, long replies measured in steps, and telling the table about measured rows later or less often.
-
