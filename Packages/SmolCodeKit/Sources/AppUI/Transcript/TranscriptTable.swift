@@ -51,6 +51,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         let scroll = TranscriptScrollView()
         scroll.didTile = { [weak coordinator = context.coordinator] in coordinator?.resize.scrollViewDidTile() }
+        scroll.didHide = { [weak coordinator = context.coordinator] in coordinator?.scrollRested() }
         scroll.theme = theme
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -193,7 +194,7 @@ struct TranscriptTable: NSViewRepresentable {
                 self?.pendingHeightRows.formUnion($0)
                 self?.flushHeights()
             }
-            ahead.rested = { [weak self] in self?.builder.hover.isScrolling = false }
+            ahead.rested = { [weak self] in self?.scrollRested() }
             resize.onSettled = { [weak self] in self?.trace("remeasured") }
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
@@ -401,10 +402,32 @@ struct TranscriptTable: NSViewRepresentable {
                               top: top, topY: top >= 0 ? readTop - table.rect(ofRow: top).minY : 0)
         }
 
+        /// While the user scrolls, no row shows its action bar and the pointer keeps its look, in the whole window: rows slide by under it,
+        /// and to set its look AppKit asked the window server on every frame which window it's over, 3 ms of waiting.
+        private var isScrolling = false {
+            didSet {
+                guard isScrolling != oldValue else { return }
+                builder.hover.isScrolling = isScrolling
+                if isScrolling {
+                    stillWindow = table?.window
+                    stillWindow?.disableCursorRects()
+                } else {
+                    stillWindow?.enableCursorRects()
+                    stillWindow?.lookUnderPointer()
+                }
+            }
+        }
+        private weak var stillWindow: NSWindow?
+
+        /// Or the transcript was hidden: its clock stands still then.
+        func scrollRested() { isScrolling = false }
+
+        isolated deinit { if isScrolling { stillWindow?.enableCursorRects() } }
+
         @objc func scrolled() {
             trace("scroll")
-            if position.scrolled(), !resize.isResizing {
-                builder.hover.isScrolling = true
+            if position.scrolled(), !resize.isResizing, table?.isHiddenOrHasHiddenAncestor == false {
+                isScrolling = true
                 ahead.scrolled()
             }
             guard position.isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }

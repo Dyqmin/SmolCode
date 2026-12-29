@@ -23,7 +23,7 @@ final class TranscriptScrollPosition {
     private(set) var goesUp = false
     private var lastY: CGFloat = 0
 
-    /// False: it was the app that moved it, or it didn't move.
+    /// False: it was the app that moved it (`scroll(to:)`), or it didn't move.
     func scrolled() -> Bool {
         guard let y = table?.enclosingScrollView?.contentView.bounds.minY, abs(y - lastY) > 0.5 else { return false }
         goesUp = y < lastY

@@ -63,6 +63,7 @@ struct TranscriptTableTests {
         table.delegate = coordinator
         let scroll = TranscriptScrollView()
         scroll.didTile = { [weak coordinator] in coordinator?.resize.scrollViewDidTile() }
+        scroll.didHide = { [weak coordinator] in coordinator?.scrollRested() }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = scrollers
@@ -562,6 +563,41 @@ struct TranscriptTableTests {
         try await Task.sleep(for: .seconds(TranscriptRowsAhead.rest + 0.02))
         await shown.coordinator.ahead.frame()
         #expect(!hover.contains(1) && !hover.contains(2) && hover.contains(3))
+    }
+
+    /// The pointer keeps its look while rows slide by under it, and changes it again after, also when the transcript closes meanwhile.
+    @Test func thePointerIsLeftAloneWhileScrolling() async throws {
+        var shown: Shown? = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        let window = try #require(shown?.window)
+        try await settle(try #require(shown))
+        func scroll() throws {
+            let scroll = try #require(shown?.scroll), clip = scroll.contentView
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - 50))
+            scroll.reflectScrolledClipView(clip)
+        }
+        #expect(window.areCursorRectsEnabled)
+        try scroll()
+        try scroll()
+        #expect(!window.areCursorRectsEnabled)
+        try await Task.sleep(for: .seconds(TranscriptRowsAhead.rest + 0.02))
+        await shown?.coordinator.ahead.frame()
+        #expect(!window.areCursorRectsEnabled, "a frame with a scroll in it")
+        try await Task.sleep(for: .seconds(TranscriptRowsAhead.rest + 0.02))
+        await shown?.coordinator.ahead.frame()
+        #expect(window.areCursorRectsEnabled)
+        try scroll()
+        shown?.scroll.isHidden = true  // under a maximized side pane: the scroll may go on, its clock doesn't
+        #expect(window.areCursorRectsEnabled)
+        try scroll()
+        #expect(window.areCursorRectsEnabled)
+        shown?.scroll.isHidden = false
+        try scroll()
+        #expect(!window.areCursorRectsEnabled)
+        weak var coordinator = shown?.coordinator
+        window.contentView = nil
+        shown = nil
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(coordinator == nil && window.areCursorRectsEnabled)
     }
 
     /// Hovering moves nothing: rows are as tall as they were measured before their bar is built, with it, and after.

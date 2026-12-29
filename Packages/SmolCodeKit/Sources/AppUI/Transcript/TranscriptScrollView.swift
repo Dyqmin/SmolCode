@@ -10,12 +10,18 @@ final class TranscriptScrollView: PanelScrollView {
     var theme = Theme.default { didSet { if theme != oldValue { tile() } } }
     /// Called when a tile is done, the table at its final width (`Coordinator.scrollViewDidTile`).
     var didTile: (@MainActor () -> Void)?
+    var didHide: (@MainActor () -> Void)?
     /// Inside a tile the clip view takes its new frame before its new insets, so the table first passes through a width it
     /// doesn't keep: the new frame less the old insets (776 → 146 → 776 pt when the Files panel opens beside a wide
     /// Session, 776 → 771 → 776 on a 5 pt step of a live resize narrowing a wide window).
     var isTiling: Bool { tiling > 0 }
     private var tiling = 0
     private var applying = false
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        didHide?()
+    }
 
     override func tile() {
         guard !applying else { return }  // the inset change below tiles once, after it
@@ -46,5 +52,17 @@ final class TranscriptScrollView: PanelScrollView {
             applying = false
         }
         super.tile()
+    }
+}
+
+extension NSWindow {
+    /// As if the pointer had moved where it is: turning cursor rects back on, AppKit doesn't look what's under it, and it kept its
+    /// look until it moved.
+    func lookUnderPointer() {
+        let point = mouseLocationOutsideOfEventStream
+        guard contentView?.frame.contains(point) == true,
+              let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+        sendEvent(event)
     }
 }
