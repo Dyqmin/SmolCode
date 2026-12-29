@@ -387,8 +387,6 @@ struct EnvironmentCardContent: View {
     /// In the center of a new Session's screen, where branch names need the room.
     static let draftWidth: CGFloat = 388
     let id: SessionID
-    /// The open menu of a new Session's card (`DraftMenus`).
-    var menu: Binding<DraftMenuKind?> = .constant(nil)
 
     var body: some View {
         let env = model.environment(for: id)
@@ -407,13 +405,12 @@ struct EnvironmentCardContent: View {
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = draft == nil ? model.changes.totals.flatMap { $0.files > 0 ? $0 : nil } : nil
             if draft != nil || branch != nil || totals != nil || model.connectorFolder(of: id) != nil {
-                // The folder's row is washed right below it while its menu is open.
-                Hairline().padding(.horizontal, theme.spacing.xs).opacity(menu.wrappedValue == .folder ? 0 : 1)
+                Hairline().padding(.horizontal, theme.spacing.xs)
             }
             if let draft {
-                FolderRow(id: id, menu: menu)
+                FolderRow(id: id)
                 if draft.repo != nil {
-                    BranchRow(id: id, menu: menu)
+                    BranchRow(id: id)
                     DraftWorktreeRow(id: id)
                 }
             } else if let branch {

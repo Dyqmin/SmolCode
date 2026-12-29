@@ -186,10 +186,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   the only place they're switched. Every row's icon sits in one fixed-width column at the same inset
   (`CardIcon`, `CardRowButtonStyle`, ADR 0135). A new Session
   shows it whatever the button says, in the center under "What are we working on?", 388 pt wide, with a folder row, a branch row (a long name wraps) and a
-  Worktree switch, a caption under it while on. The folder and branch rows open **attached menus** (`DraftMenus`): a raised panel as wide as the card, `spacing.xs` below the
-  row, which stays washed; at most 372 pt tall; a 48 pt search line whose icon and text sit in the card's columns, a hairline, 36 pt rows with
-  no icons, like the model menu's (radius `bubble`; `Wash.on` highlighted, `Wash.hover` under the pointer), section headings in `uiSmall`, details trailing, the check mark last. A menu opens out of its row on the spring (from 90% scale, fading in) and goes back the same way; its height
-  follows its rows on the spring. The card moves on the spring too when the Worktree switch or a wrapped name changes its height. Another folder changes the card at once. The transcript and composer column stays centered in the panel
+  Worktree switch, a caption under it while on. The folder and branch rows open **menus** (`DraftMenus`) in a popover like the model menu's (`themedPresentation`, the
+  system's motion), as wide as the card: at most 372 pt tall; a 48 pt search line, a hairline, 36 pt rows with
+  no icons, like the model menu's (radius `bubble`; `Wash.on` highlighted, `Wash.hover` under the pointer), section headings in `uiSmall`,
+  details trailing, the check mark last. The card moves on the spring when the Worktree switch or a wrapped name changes its height. Another folder changes the card at once. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height. The card sits `spacing.m` from the panel's top and trailing
   edges, and further in by the scroller's width only when scroll bars always show; narrow windows hide the card.
