@@ -36,7 +36,7 @@
 #                                         run 1, PROFILE_AFTER seconds after launch for PROFILE_SECS)
 #   scripts/dev/perf wheel NAME [RUNS]    scroll as a trackpad does: events through the window server, the pointer over the text, onto rows never
 #                                         shown (new), back down and up again: per pass, missed frames (the app's frame log), the longest one
-#                                         and CPU. The one to judge by: `scroll` moves the view itself, with the pointer wherever it is, and
+#                                         and CPU; apart from them, those missed as it began and came to rest, with the longest of each. The one to judge by: `scroll` moves the view itself, with the pointer wherever it is, and
 #                                         missed what costs most when it's over the text. Takes the pointer for a while; leave the Mac alone.
 #                                         (WHEEL_SPEED: points a second, default 4000; WHEEL_SECS a pass, default 6; WHEEL_SESSION: long.
 #                                         Standing still at an end misses nothing: a pass must fit in the Session, ~90,000 pt, the long one ~45,000)
@@ -359,12 +359,15 @@ PY
         a=$(cpu $p); times=$(capped 90 $PERF/bin/wheel $p ${WHEEL_SECS:-6} ${WHEEL_SPEED:-4000} ${pass#*:}) || { echo "$n run$run ${pass%:*} $times"; break; }
         b=$(cpu $p); sleep 1.2  # the log's last second
         [[ $times == stopped* ]] && { echo "$n run$run ${pass%:*} $times"; break; }
-        # Whole seconds of the scroll: a line of the log is the second before it.
+        # Whole seconds of the scroll (a line of the log is the second before it), and apart from them the seconds it began and came to rest in.
         awk -v from=${times% *} -v to=${times#* } -v head="$n run$run ${pass%:*}" -v cpu=$((b - a)) '
           { split($1, w, "="); split($2, f, "="); split($3, m, "="); split($4, l, "=") }
           w[2] > from + 1 && w[2] <= to { frames += f[2]; missed += m[2]; if (l[2] > longest) longest = l[2] }
+          w[2] > from && w[2] <= from + 1 { began = m[2]; beganLongest = l[2] }
+          w[2] > to && w[2] <= to + 1 { rested = m[2]; restedLongest = l[2] }
           END { if (!frames) { print head, "INVALID: no whole second of it in the frame log"; exit }
-                printf "%s frames=%d missed=%d (%.1f%%) longest_ms=%.0f cpu_ms=%d\n", head, frames, missed, 100 * missed / (frames + missed + 1e-9), longest, cpu }' $out
+                printf "%s frames=%d missed=%d (%.1f%%) longest_ms=%.0f cpu_ms=%d start_missed=%d (%.0f ms) rest_missed=%d (%.0f ms)\n", head, frames, missed,
+                  100 * missed / (frames + missed + 1e-9), longest, cpu, began, beganLongest, rested, restedLongest }' $out
       done
       quit_all
     done ;;
