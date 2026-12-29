@@ -34,6 +34,12 @@
 #                                         (INVALID: another app was in front, leave the Mac alone; SCROLL_PASSES: first,back,... for others or another order; SCROLL_SESSION: long;
 #                                         SCROLL_ARGS: extra launch arguments, e.g. -scrollBenchPointer YES; PROFILE=1: Time Profiler on
 #                                         run 1, PROFILE_AFTER seconds after launch for PROFILE_SECS)
+#   scripts/dev/perf wheel NAME [RUNS]    scroll as a trackpad does: events through the window server, the pointer over the text, onto rows never
+#                                         shown (new), back down and up again: per pass, missed frames (the app's frame log), the longest one
+#                                         and CPU. The one to judge by: `scroll` moves the view itself, with the pointer wherever it is, and
+#                                         missed what costs most when it's over the text. Takes the pointer for a while; leave the Mac alone.
+#                                         (WHEEL_SPEED: points a second, default 4000; WHEEL_SECS a pass, default 6; WHEEL_SESSION: long.
+#                                         Standing still at an end misses nothing: a pass must fit in the Session, ~90,000 pt, the long one ~45,000)
 #   scripts/dev/perf resize NAME [RUNS]   a live resize of the bench Session's window (the app's -resizeBenchPath:
 #                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):
 #                                         each step's time from the frame change to the committed display
@@ -98,6 +104,7 @@ tools() {
   [ -x $PERF/bin/axtool ] || swiftc -O $REPO/scripts/dev/axtool.swift -o $PERF/bin/axtool
   [ -x $PERF/bin/winsize ] || swiftc -O $TOOLS/winsize.swift -o $PERF/bin/winsize
   [ -x $PERF/bin/rusage ] || swiftc -O $TOOLS/rusage.swift -o $PERF/bin/rusage
+  [ -x $PERF/bin/wheel ] || swiftc -O $TOOLS/wheel.swift -o $PERF/bin/wheel
 }
 # The `long` stream scenario: the committed `thinking` skeleton with its text deltas played four times, through its own
 # executable (fake-claude reads one recordings folder from its environment, which the app doesn't pass on).
@@ -339,6 +346,28 @@ PY
       quit_all
     done
     [ -n "$PROFILE" ] && echo "profile: $PERF/prof-scroll-$n.txt" || true ;;
+
+  wheel)
+    need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-2}; sup=$PERF/support-$n; out=$PERF/wheel-$n.txt
+    session=$BENCH_SESSION; [ "$WHEEL_SESSION" = long ] && session=$LONG_SESSION
+    if [ ! -d $sup ]; then  # a fresh support folder indexes the fixtures first
+      mkdir -p $sup; launch $n $sup $PERF/projects $session; sleep 8; kill $(pid_of $n); sleep 2
+    fi
+    for run in $(seq 1 $runs); do
+      rm -f $out; launch $n $sup $PERF/projects $session -frameLogPath $out; sleep 7; p=$(pid_of $n)
+      for pass in new:up back:down again:up; do
+        a=$(cpu $p); times=$(capped 90 $PERF/bin/wheel $p ${WHEEL_SECS:-6} ${WHEEL_SPEED:-4000} ${pass#*:}) || { echo "$n run$run ${pass%:*} $times"; break; }
+        b=$(cpu $p); sleep 1.2  # the log's last second
+        [[ $times == stopped* ]] && { echo "$n run$run ${pass%:*} $times"; break; }
+        # Whole seconds of the scroll: a line of the log is the second before it.
+        awk -v from=${times% *} -v to=${times#* } -v head="$n run$run ${pass%:*}" -v cpu=$((b - a)) '
+          { split($1, w, "="); split($2, f, "="); split($3, m, "="); split($4, l, "=") }
+          w[2] > from + 1 && w[2] <= to { frames += f[2]; missed += m[2]; if (l[2] > longest) longest = l[2] }
+          END { if (!frames) { print head, "INVALID: no whole second of it in the frame log"; exit }
+                printf "%s frames=%d missed=%d (%.1f%%) longest_ms=%.0f cpu_ms=%d\n", head, frames, missed, 100 * missed / (frames + missed + 1e-9), longest, cpu }' $out
+      done
+      quit_all
+    done ;;
 
   resize)
     need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-3}; sup=$PERF/support-$n
