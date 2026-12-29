@@ -1,9 +1,9 @@
 ---
 number: 0237
 title: One transcript table shows every Session, recent ones are kept whole, and a Session opens where it was left
-status: proposed
+status: accepted
 date: 2026-12-29
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/product/roadmap.md, docs/decisions/0012-memory-budget.md]
 ---
 ## Decision
