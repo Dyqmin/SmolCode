@@ -153,7 +153,7 @@ final class TranscriptModel {
     }
 
     @ObservationIgnored weak var outlines: RecentOutlines?
-    @ObservationIgnored private var revision: TranscriptFileReader.Revision?
+    @ObservationIgnored private(set) var revision: TranscriptFileReader.Revision?
 
     // MARK: Closed and opened again (`RecentTranscripts`)
 
@@ -162,20 +162,28 @@ final class TranscriptModel {
     @ObservationIgnored var places: ReadingPlaces?
     /// Where the user left it; nil: at its end.
     var place: ReadingPlaces.Place? {
-        get { places?[sessionID].flatMap { $0.file == fileURL ? $0 : nil } }
+        get { places?[sessionID] }
         set { places?[sessionID] = newValue }
     }
 
     var outlineBytes: Int { builder.estimatedBytes }
 
-    /// Rows decoded last are kept; the others are decoded again when they're shown.
-    func closed() {
-        let extra = cacheOrder.count - Self.closedCacheLimit
-        guard extra > 0 else { return }
+    /// Rows decoded last are kept, within a budget; the others are decoded again when they're shown. Returns what's kept, in bytes.
+    func closed() -> Int {
+        var kept = 0, bytes = 0
+        for id in cacheOrder.reversed() {
+            let more = cache[id]?.estimatedBytes ?? 0
+            guard kept < Self.closedCacheLimit, bytes + more <= Self.closedCacheBudget else { break }
+            kept += 1
+            bytes += more
+        }
+        let extra = cacheOrder.count - kept
         for id in cacheOrder.prefix(extra) { cache.removeValue(forKey: id) }
         cacheOrder.removeFirst(extra)
+        return bytes
     }
-    static let closedCacheLimit = 60
+    static let closedCacheLimit = 60, closedCacheBudget = 1 << 20
+    var decodedRows: Int { cacheOrder.count }
 
     /// Its file is the one it read, or that with more after it, and rows are grouped as the settings say: what it shows holds.
     var isStillItsFile: Bool {

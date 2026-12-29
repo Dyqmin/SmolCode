@@ -10,11 +10,13 @@ affects: [docs/architecture/read-model.md, docs/product/roadmap.md, docs/decisio
 
 - **The transcript's table and its cells stay when another Session is selected**: the coordinator goes on with the other
   transcript. Before, SwiftUI made a new table for each (`.id(ObjectIdentifier(transcript))`). What a cell remembers of a row is tied
-  to the conversation and the row (`ShownRow`), no longer to the row's offset alone.
+  to the conversation and the row (`ShownRow`), no longer to the row's offset alone. What a row's view does late (an edit once the harness allowed it, a visual's height) is dropped when
+  another transcript is shown.
 - **The six transcripts left last are kept whole**: rows, recently decoded content, what was opened, measured heights. One is
   shown only if its file is still the conversation it read. Opened steps, and a prompt being edited, are so still there on return.
 - **A Session opens where it was left**, to the point, while the app runs; also one no longer kept. Left at its end, or near
   it with new rows since, it opens at its end. A Session left further up stays there when new rows arrived.
+  The place holds only in the conversation it was taken in: replaced by another at the same path, a Session opens at its end.
 - **The selected Session's record changes with the selection**, no longer a moment later.
 
 ## Why

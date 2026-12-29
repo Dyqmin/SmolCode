@@ -27,6 +27,7 @@ struct ShownImage: Sendable, Equatable, Identifiable {
     var source: Source
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    var estimatedBytes: Int { 300 + (thumbnail?.count ?? 0) }
 
     /// The full image, for Quick Look.
     nonisolated func full() -> PromptImage? {

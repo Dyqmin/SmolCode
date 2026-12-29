@@ -199,8 +199,9 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   rewritten in place can be longer too, so the 4 KB before the old end must still be the same (`Revision.continues`, also for the open
   transcript). The view publishes fresh rows from it and resumes tailing at the last
   complete line.
-  In front of it, `RecentTranscripts` keeps the six transcripts left last whole (ADR 0237): rows, the 60 rows decoded last, opened steps
-  and measured heights (`TranscriptModel.measured`), within 8 MiB of outlines. One is shown again at once if its file is still that
+  In front of it, `RecentTranscripts` keeps the six transcripts left last whole (ADR 0237): rows, up to 60 of the rows decoded last
+  (at most 1 MiB each by `RowContent.estimatedBytes`: text, step results, thumbnails), opened steps and measured heights
+  (`TranscriptModel.measured`), within 8 MiB together with their outlines. One is shown again at once if its file is still that
   conversation (`isStillItsFile`), then read on; one pushed out leaves its outline to `RecentOutlines`. A pending prompt or
   rewind isn't kept with it: nobody tells a closed transcript (`reopened`).
   To time the first read and two reopens through row publication, run
@@ -208,9 +209,11 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   `Packages/SmolCodeKit`. This excludes drawing the table and indexing.
 - **One table for every Session** (ADR 0237). On a switch `Coordinator.show` gives the table the other transcript, and its cells the other
   rows; the transcript that goes takes its heights and its reading place along (`leave`). So whatever remembers a row in a cell names
-  the conversation too (`ShownRow`): every Session has a row at offset 0. The table's `needsLayout` is set, or it's drawn once without rows.
+  the conversation too (`ShownRow`): every Session has a row at offset 0. What a row's view does goes through
+  `TranscriptRowBuilder.with`, which drops it once another transcript is shown: an edit waits for the harness's answer, a visual reports its
+  height when it likes. A new callback that reaches the table goes through it too. The table's `needsLayout` is set, or it's drawn once without rows.
 - **Reading place** (`ReadingPlaces`, for every Session while the app runs): the first row on screen and its offset, taken when the
-  transcript goes. It opens there, the rows that fill the screen measured first (`goToPlace`); without one, at its end. Left near enough to the
+  transcript goes, and the file's `Revision` then: it holds in that conversation, whatever was added since, not in another one at the same path. It opens there, the rows that fill the screen measured first (`goToPlace`); without one, at its end. Left near enough to the
   end to follow it (`isAtEnd`, which counts what the composer covers), it opens at the end if it has new rows.
 - Metadata includes each line's block kinds (`BlockHead`: type, tool name, tool-use ID, error flag) but never
   their payloads; tool-result text (often whole files) isn't decoded at this level.

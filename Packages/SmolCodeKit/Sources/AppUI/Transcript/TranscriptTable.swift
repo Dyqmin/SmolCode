@@ -232,7 +232,10 @@ struct TranscriptTable: NSViewRepresentable {
         private var opensAt: ReadingPlaces.Place?
 
         /// The view moves with the other transcript's length: until it's laid out, no move is the user's scroll.
-        private var isOpening = false
+        private var isOpening: Bool { opening != nil }
+        /// Which one: a quick switch further starts another before this one is done.
+        private var opening: Int?
+        private var openings = 0
 
         /// The table goes on with another transcript, in the cells it has. Building a table and its cells for each Session took
         /// most of a switch.
@@ -243,7 +246,8 @@ struct TranscriptTable: NSViewRepresentable {
             opened(pullRequestTitles: pullRequestTitles)
             resize.show(new)
             generation = -1
-            isOpening = true
+            openings += 1
+            opening = openings
             reload(scrollToEnd: true)
             table?.needsLayout = true  // the rows' views come with this frame: after a reload alone it was drawn once without any
         }
@@ -266,12 +270,13 @@ struct TranscriptTable: NSViewRepresentable {
             builder.hover.removeAll()
             pendingHeightRows.removeAll()
             heights.known.theme = builder.theme
-            heights.known.contentID = transcript.contentID
+            heights.known.contentID = contentID ?? 0  // what the table showed, not what the file holds by now
             heights.known.pullRequestTitles = pullRequestTitles
             transcript.measured = heights.known
             guard opensAt == nil, !shownRows.isEmpty else { return }  // left before it was there
-            if case .row(let row, let offset) = position.currentAnchor(changing: []), row < shownRows.count {
-                transcript.place = .init(file: transcript.fileURL, row: shownRows[row].id, offset: offset,
+            if contentID == transcript.contentID, let revision = transcript.revision,
+               case .row(let row, let offset) = position.currentAnchor(changing: []), row < shownRows.count {
+                transcript.place = .init(revision: revision, row: shownRows[row].id, offset: offset,
                                           followed: position.isAtEnd ? shownRows.last : nil)
             } else {
                 transcript.place = nil
@@ -285,7 +290,7 @@ struct TranscriptTable: NSViewRepresentable {
             guard let place = opensAt, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.height > 1,
                   !shownRows.isEmpty, generation == transcript.generation else { return false }
             opensAt = nil
-            guard place.followed == nil || place.followed == shownRows.last, let row = shownRows.firstIndex(where: { $0.id == place.row }) else { return false }
+            guard transcript.revision?.continues(place.revision) == true, place.followed == nil || place.followed == shownRows.last, let row = shownRows.firstIndex(where: { $0.id == place.row }) else { return false }
             resize.useLayoutWidth()
             var filled = place.offset, measured = IndexSet()
             for i in row..<shownRows.count where filled < clip.bounds.height {
@@ -421,9 +426,9 @@ struct TranscriptTable: NSViewRepresentable {
             defer { trace("reload") }
             if scrollToEnd || old == -1 {
                 if !goToPlace() { position.scrollToEnd() }
-                DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.async { [weak self, opening] in
                     self?.scrolled()
-                    self?.isOpening = false
+                    if self?.opening == opening { self?.opening = nil }
                 }
             } else if !resize.frozen {
                 position.restore(anchor)

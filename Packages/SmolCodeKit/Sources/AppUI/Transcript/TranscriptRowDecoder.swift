@@ -63,6 +63,32 @@ enum RowContent: Sendable, Equatable {
     }
 }
 
+extension RowContent {
+    /// Roughly what it holds in memory: what can be large (text, a step's result, thumbnails), and a little for the rest.
+    var estimatedBytes: Int {
+        // An attributed text holds several times its characters: each run has its attributes.
+        func size(_ a: AttributedString) -> Int { 4 * a.utf8.count + 200 }
+        return switch self {
+        case .prompt(let text, _, let images): 200 + text.utf8.count + images.reduce(0) { $0 + $1.estimatedBytes }
+        case .assistant(let blocks, let thinking, _):
+            blocks.reduce(200 + (thinking?.utf8.count ?? 0)) { sum, block in
+                let content = switch block {
+                case .paragraph(let a), .heading(_, let a), .listItem(_, _, let a), .quote(let a): size(a)
+                case .code(_, let text, let highlighted): text.utf8.count + (highlighted.map(size) ?? 0)
+                case .table(let header, let rows): header.reduce(0) { $0 + size($1) } + rows.joined().reduce(0) { $0 + size($1) }
+                case .rule: 0
+                }
+                return sum + 100 + content
+            }
+        case .toolRun(_, let steps, _):
+            steps.reduce(200) { $0 + 400 + $1.detail.utf8.count + ($1.result?.utf8.count ?? 0) + $1.images.reduce(0) { $0 + $1.estimatedBytes } }
+        case .compactSummary(let text), .commandOutput(let text), .unsupported(_, let text), .visual(_, let text): 200 + text.utf8.count
+        case .shell(let runs): runs.reduce(200) { $0 + 200 + "\($1)".utf8.count }
+        default: 1000
+        }
+    }
+}
+
 /// Reads what a row shows from its lines. It knows only the row and the file: what depends on other rows (the Task list) or on the turn is
 /// `TranscriptModel`'s.
 enum TranscriptRowDecoder {

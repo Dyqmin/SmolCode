@@ -197,8 +197,8 @@ final class TranscriptResize: NSObject {
         queueStale(around: visible.lowerBound)
         if pendingAnchor == nil {
             pendingAnchor = anchor
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let anchor = self.pendingAnchor else { return }
+            DispatchQueue.main.async { [weak self, transcript] in
+                guard let self, transcript === self.transcript, let anchor = self.pendingAnchor else { return }
                 self.pendingAnchor = nil
                 self.position.restore(anchor)
                 self.onSettled()

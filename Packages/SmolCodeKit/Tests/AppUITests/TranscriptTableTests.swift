@@ -216,6 +216,97 @@ struct TranscriptTableTests {
         #expect(abs(shown.scroll.contentView.bounds.minY - shown.coordinator.position.endOrigin) <= 1)
     }
 
+    /// Whether a prompt can be edited is asked in the background (Codex), and a visual reports its height when it likes: both can come after
+    /// another Session is shown, whose row at the same offset must not hear of it.
+    @Test func whatComesLateDoesNotReachTheNextTranscript() async throws {
+        let a = try await model("a", try longTranscript(turns: 5)), b = try await model("b", try longTranscript(turns: 5))
+        try #require(a.rows.map(\.id) == b.rows.map(\.id))
+        let shown = try show(a, width: 900, scrollers: .overlay), builder = shown.coordinator.builder
+        var open: (() -> Void)?
+        builder.intents.canRewind = true
+        builder.intents.startEdit = { _, answer in open = answer }
+        var prefilled: [String] = []
+        builder.onSendPrompt = { prefilled.append($0) }
+        let prompt = try #require(a.rows.last { if case .prompt = $0 { true } else { false } })
+        let view = builder.transcriptRow(prompt)
+        let edit = try #require(view.actions?.edit)
+        edit()
+        let answer = try #require(open)
+        go(shown, to: b)
+        let before = shown.table.frame.height
+        answer()
+        view.onVisualHeight(700)
+        view.toggle()
+        view.toggleStep(0)
+        view.actions?.cancelEdit()
+        view.sendPrompt("Late")
+        shown.window.layoutIfNeeded()
+        #expect(b.editing == nil && b.editText.isEmpty && b.visualHeights.isEmpty && b.expanded.isEmpty && b.toggledSteps.isEmpty)
+        #expect(a.editing == nil)  // the user went on: it doesn't open behind their back either
+        #expect(shown.table.frame.height == before && prefilled.isEmpty)
+        // Still there, or back: it opens.
+        go(shown, to: a)
+        answer()
+        #expect(a.editing == prompt.id)
+    }
+
+    /// Another conversation at the same path, its rows at the same offsets: the place was the old one's.
+    @Test(arguments: [true, false]) func aReplacedConversationOpensAtItsEnd(kept: Bool) async throws {
+        let recent = RecentTranscripts()
+        let a = try await model("a", try longTranscript(turns: 40), places: recent.places)
+        let b = try await model("b", try longTranscript(turns: 10), places: recent.places)
+        let shown = try show(a, width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.scroll.contentView.scroll(to: NSPoint(x: shown.scroll.contentView.bounds.minX, y: shown.table.frame.height * 0.4))
+        try await settle(shown)
+        go(shown, to: b)
+        try #require(recent.places[a.sessionID] != nil)
+        if kept { recent.keep(a) }
+        let old = try String(contentsOf: a.fileURL, encoding: .utf8)
+        try old.replacingOccurrences(of: "aragraph", with: "ARAGRAPH").write(to: a.fileURL, atomically: true, encoding: .utf8)
+        #expect(recent.take(a.sessionID, file: a.fileURL) == nil)
+        let other = TranscriptModel(sessionID: a.sessionID, fileURL: a.fileURL)
+        other.places = recent.places
+        await other.refresh()
+        try #require(other.rows.map(\.id) == a.rows.map(\.id))
+        go(shown, to: other)
+        #expect(abs(shown.scroll.contentView.bounds.minY - shown.coordinator.position.endOrigin) <= 1)
+    }
+
+    /// Sessions whose rows are at the same offsets, and as long, in quick turn: whatever text the cells show is the Session's own.
+    @Test func quickSwitchesShowOnlyTheSessionsOwnText() async throws {
+        let names = ["ALFA", "BETA", "GAMA", "DELT", "ECHO"]
+        var models: [TranscriptModel] = []
+        for name in names {
+            var lines: [String] = [], parent: String?
+            for i in 0..<25 {
+                lines.append(try line("user", "u\(i)", parent: parent, "\(name) asks \(i)"))
+                lines.append(try line("assistant", "a\(i)", parent: "u\(i)", "\(name) answers \(i).\n\n\(name) again."))
+                parent = "a\(i)"
+            }
+            models.append(try await model(name.lowercased(), lines, places: ReadingPlaces()))
+        }
+        try #require(Set(models.map { $0.rows.map(\.id) }).count == 1)
+        let shown = try show(models[0], width: 900, scrollers: .overlay)
+        var random = SystemRandomNumberGenerator()
+        for turn in 1...60 {
+            let i = (turn + Int.random(in: 0..<4, using: &random)) % names.count
+            guard models[i] !== shown.coordinator.transcript else { continue }
+            go(shown, to: models[i])
+            if turn % 3 == 0 {
+                shown.scroll.contentView.scroll(to: NSPoint(x: shown.scroll.contentView.bounds.minX, y: shown.table.frame.height * CGFloat.random(in: 0...0.8, using: &random)))
+                shown.window.layoutIfNeeded()
+            }
+            let rows = shown.table.rows(in: shown.table.visibleRect)
+            for row in rows.lowerBound..<rows.upperBound {
+                let cell = try #require(shown.table.view(atColumn: 0, row: row, makeIfNecessary: false), "turn \(turn), row \(row)")
+                let text = try #require(texts(cell, NSTextView.self).first?.string, "turn \(turn), row \(row)")
+                let own = row % 2 == 0 ? "\(names[i]) asks \(row / 2)" : "\(names[i]) answers \(row / 2)."
+                #expect(text.hasPrefix(own), "turn \(turn), row \(row): \(text)")
+            }
+        }
+    }
+
     /// Passed by before its rows were read, a Session keeps the place it had.
     @Test func aTranscriptLeftBeforeItWasReadKeepsItsPlace() async throws {
         let places = ReadingPlaces()
@@ -223,7 +314,7 @@ struct TranscriptTableTests {
         let shown = try show(b, width: 900, scrollers: .overlay)
         let empty = TranscriptModel(sessionID: SessionID("a"), fileURL: b.fileURL)
         empty.places = places
-        let place = ReadingPlaces.Place(file: b.fileURL, row: b.rows[3].id, offset: -10)
+        let place = ReadingPlaces.Place(revision: try #require(b.revision), row: b.rows[3].id, offset: -10)
         places[empty.sessionID] = place
         go(shown, to: empty)
         go(shown, to: b)

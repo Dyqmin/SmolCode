@@ -20,9 +20,8 @@ final class RecentTranscripts {
     /// A closed transcript. A fork's preview isn't kept: it's another file's conversation.
     func keep(_ model: TranscriptModel) {
         kept.removeAll { $0.model.sessionID == model.sessionID }
-        let bytes = model.outlineBytes
-        guard model.preview == nil, bytes <= budget else { return model.saveOutline() }
-        model.closed()
+        guard model.preview == nil, model.outlineBytes <= budget else { return model.saveOutline() }
+        let bytes = model.outlineBytes + model.closed()
         kept.append((model, bytes))
         while kept.count > Self.limit || kept.reduce(0, { $0 + $1.bytes }) > budget { kept.removeFirst().model.saveOutline() }
     }
@@ -42,7 +41,9 @@ final class RecentTranscripts {
 final class ReadingPlaces {
     /// The first row on screen, and how far its top was from the view's.
     struct Place: Equatable {
-        var file: URL
+        /// The file as it was read then: the place holds in that conversation, however much was added to it since, and not in another one
+        /// at the same path, whose rows can be at the same offsets.
+        var revision: TranscriptFileReader.Revision
         var row: ByteOffset
         var offset: CGFloat
         /// The last row then, if the view was near enough to the end to follow it: with more after it, the Session opens at its end.

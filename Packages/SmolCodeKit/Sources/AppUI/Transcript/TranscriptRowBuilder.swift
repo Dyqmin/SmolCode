@@ -61,18 +61,36 @@ final class TranscriptRowBuilder {
     /// A row's view without its identity: the sizer measures one row after another in one view graph, updated
     /// in place (by the row's identity, every measure built a whole new graph: ~2 ms for a prompt).
     func rowContent(_ r: TranscriptRow) -> some View {
-        TranscriptRowView(row: r, content: transcript.content(for: r), expanded: transcript.expanded.contains(r.id),
+        transcriptRow(r)
+            .readableColumn(theme, trailing: 0)
+            .environment(\.replyTextRow, replyRowKey(r))
+            .environment(\.transcriptRow, shown(r))
+            .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
+                                                                openLink: intents.openLink, linkedFile: intents.linkedFile,
+                                                                fileAction: intents.fileAction,
+                                                                runShell: intents.rerunShellCommand))
+    }
+
+    /// Does something with a row of `t`, unless the table shows another transcript by now. What a row's view does can come late (an
+    /// edit waits for the harness's answer, a visual reports its height), and the other one has rows at the same offsets.
+    private func with(_ t: TranscriptModel, _ act: (TranscriptRowBuilder) -> Void) {
+        if t === transcript { act(self) }
+    }
+
+    func transcriptRow(_ r: TranscriptRow) -> TranscriptRowView {
+        let t = transcript
+        return TranscriptRowView(row: r, content: transcript.content(for: r), expanded: transcript.expanded.contains(r.id),
                           openSteps: transcript.toggledSteps[r.id] ?? [],
-                          toggle: { [weak self] in self?.toggle(r, true) { $0.toggle(r) } },
-                          toggleStep: { [weak self] i in self?.toggle(r, true) { $0.toggleStep(r, i) } },
+                          toggle: { [weak self] in self?.with(t) { $0.toggle(r, true) { $0.toggle(r) } } },
+                          toggleStep: { [weak self] i in self?.with(t) { $0.toggle(r, true) { $0.toggleStep(r, i) } } },
                           openChange: { [weak self] path in self?.onOpenChange(path) },
                           actions: actions(for: r),
                           editing: transcript.editing == r.id ? Binding(get: { [transcript] in transcript.editText },
                                                                         set: { [transcript] in transcript.editText = $0 }) : nil,
                           hover: hover,
                           visualHeight: transcript.visualHeights[r.id],
-                          onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
-                          sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
+                          onVisualHeight: { [weak self] h in self?.with(t) { $0.visualHeightChanged(r, h) } },
+                          sendPrompt: { [weak self] text in self?.with(t) { $0.onSendPrompt(text) } },
                           answer: onAnswer.map { send in { send($0) } },
                           dismiss: { [transcript] in transcript.dismissNextStep() },
                           rerunShell: { [intents] command in intents.rerunShellCommand(command) },
@@ -87,13 +105,6 @@ final class TranscriptRowBuilder {
                           isPastNextStep: transcript.promptSent || transcript.rows.last?.id != r.id,
                           nested: markers.nested[r.id], app: intents.app,
                           startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
-            .readableColumn(theme, trailing: 0)
-            .environment(\.replyTextRow, replyRowKey(r))
-            .environment(\.transcriptRow, shown(r))
-            .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
-                                                                openLink: intents.openLink, linkedFile: intents.linkedFile,
-                                                                fileAction: intents.fileAction,
-                                                                runShell: intents.rerunShellCommand))
     }
 
     /// The action bar for a row (ADR 0059): prompts get theirs; every row of a reply group reports hover,
@@ -111,11 +122,13 @@ final class TranscriptRowBuilder {
                 rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
                 edit: canRewind ? { [weak self, intents] in
                     intents.startEdit(r) {
-                        t.editText = text()
-                        self?.toggle(r, false) { $0.editing = r.id }
+                        self?.with(t) {
+                            t.editText = text()
+                            $0.toggle(r, false) { $0.editing = r.id }
+                        }
                     }
                 } : nil,
-                cancelEdit: { [weak self] in self?.toggle(r, false) { $0.editing = nil } },
+                cancelEdit: { [weak self] in self?.with(t) { $0.toggle(r, false) { $0.editing = nil } } },
                 sendEdit: { [weak self, intents] in
                     let edited = t.editText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !edited.isEmpty || !t.promptImages(of: r).isEmpty else { return }

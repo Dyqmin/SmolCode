@@ -219,6 +219,41 @@ final class MemoryTests: XCTestCase {
         }
     }
 
+    /// The transcripts kept for a quick return (ADR 0237), when each is heavy: 20 KB tool results, prompts with images, long Markdown.
+    /// What's kept of them is bounded by size, not only by their number.
+    func testRecentHeavyTranscriptsStayWithinTheirBudget() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "recent-heavy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = try (0..<7).map { try HeavyTranscript.write(to: folder, session: $0) }
+        runMain(timeout: 120) {
+            let recent = RecentTranscripts()
+            var rows = 0, kept = 0, whole = 0
+            // Read as far as the open transcript keeps its rows decoded, then left. The model goes when nothing keeps it.
+            @MainActor func visit(_ i: Int) async throws {
+                let model = TranscriptModel(sessionID: SessionID("heavy-\(i)"), fileURL: files[i])
+                await model.refresh()
+                for row in model.rows.suffix(TranscriptModel.cacheLimit) { _ = model.content(for: row) }
+                rows = model.decodedRows
+                whole += model.rows.suffix(TranscriptModel.closedCacheLimit).reduce(0) { $0 + model.content(for: $1).estimatedBytes }
+                recent.keep(model)
+                kept += model.decodedRows
+            }
+            try await visit(6)  // warm-up, pushed out by the six
+            (rows, kept, whole) = (0, 0, 0)
+            let before = await self.sample()
+            for i in 0..<6 { try await visit(i) }
+            let after = await self.sample()
+            let heap = after.heap - before.heap, footprint = after.footprint - before.footprint
+            print(String(format: "MEMORY recent-heavy: heap=+%.1f footprint=+%.1f MB kept=%d rows, 60 each would be ~%.1f MB",
+                         heap, footprint, kept, Double(whole) / 1_048_576))
+            XCTAssertGreaterThan(rows, 150)
+            XCTAssertGreaterThan(kept, 0)
+            XCTAssertLessThanOrEqual(heap, 12, "six kept transcripts hold \(heap) MB")
+            withExtendedLifetime(recent) {}
+        }
+    }
+
     // MARK: 4. Spawn/kill cycles
 
     /// 20 start/stop cycles of a fake `claude` that forks grandchildren. Afterwards no process carries this

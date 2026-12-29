@@ -29,8 +29,9 @@ collecting it first: the first launch went from +39 to +8.5 MB over the test bas
 16 MiB, inside the existing app budget. Charge for the builder's collection capacities, nested steps and
 strings. Transcript length is a poor proxy because a large tool result leaves only an offset in the outline.
 A Session takes its outline back on open so the cache holds no second copy as it grows.
-In front of it, at most six whole transcripts are kept, within 8 MiB of outlines, each with its 60 rows decoded last (added 2026-12-29,
-ADR 0237): 87 MB instead of 85 after 40 switches through 20 Sessions.
+In front of it, at most six whole transcripts are kept, within 8 MiB of outlines and decoded rows, each with up to 60 rows and
+1 MiB of what it decoded last (added 2026-12-29, ADR 0237): 87 MB instead of 85 after 40 switches through 20 Sessions. Six heavy ones (20 KB tool
+results, images, long Markdown) hold 9 MB; with the 60 rows alone as their limit it would be about 21 (`testRecentHeavyTranscriptsStayWithinTheirBudget`).
 
 ## Why
 
