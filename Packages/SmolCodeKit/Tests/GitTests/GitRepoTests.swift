@@ -128,3 +128,25 @@ private func sh(_ dir: URL, _ args: [String]) throws {
     #expect(try String(contentsOf: file, encoding: .utf8) == "*.log\n.claude/worktrees/\n")
     #expect(try await repo.changes(in: dir).untracked.isEmpty)
 }
+
+@Test func createsABranchFromTheDefaultOne() async throws {
+    let repo = try #require(GitRepo.find(containing: try makeRepo()))
+    try await repo.switchBranch("feature")
+    let names = try await repo.branches()
+    #expect(repo.defaultBranch(among: names) == "main")
+    #expect(repo.defaultBranch(among: ["feature"]) == "feature")
+    let origin = repo.root.appending(path: ".git/refs/remotes/origin")
+    try FileManager.default.createDirectory(at: origin, withIntermediateDirectories: true)
+    try "ref: refs/remotes/origin/feature\n".write(to: origin.appending(path: "HEAD"), atomically: true, encoding: .utf8)
+    #expect(repo.defaultBranch(among: names) == "feature")
+    try await repo.createBranch("supplier", from: "main")
+    #expect(repo.currentBranch == "supplier")
+}
+
+@Test func branchNamesAreOnesGitAccepts() {
+    #expect(GitRepo.branchName(from: " fix the login ") == "fix-the-login")
+    #expect(GitRepo.branchName(from: "fix/ABC-1.2") == "fix/ABC-1.2")
+    for bad in ["", "  ", "-x", "a..b", "a~1", "a:b", "a\\b", "/a", "a/", "a//b", "a/.b", "a.lock", "a.", "@", "a@{1}", "HEAD"] {
+        #expect(GitRepo.branchName(from: bad) == nil, "\(bad)")
+    }
+}

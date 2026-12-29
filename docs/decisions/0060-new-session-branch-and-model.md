@@ -32,6 +32,12 @@ anything is launched or filed):
 Git runs through a new `Git` module (`GitRepo`): `/usr/bin/git -C <root>`, `GIT_TERMINAL_PROMPT=0`,
 `GIT_OPTIONAL_LOCKS=0`.
 
+Extended 2026-12-29 (@Dyqmin's design): **the branch menu can also make a branch.** A search that names no branch offers "Create
+<name>" (spaces become dashes; nothing is offered for a name git refuses). It starts from the repo's default branch (`origin`'s, else
+`main` or `master`, else the checked-out one), which the row says, and is made at the first prompt: `git switch --no-track -c` in the folder,
+with the same refusals as a switch, or as the new worktree's branch, which then keeps that name instead of `appname/<name>`.
+The New worktree switch is a row of the environment card (ADR 0199).
+
 ## Why
 
 - @Dyqmin asked for model and branch selection for new Sessions, and chose "both, with a worktree switch"

@@ -18,6 +18,8 @@ public struct PickerEntry: Identifiable, Sendable, Equatable {
     public var inline = false
     /// The current choice, marked at the row's end.
     public var chosen = false
+    /// A heading over the first row that has it (a new Session's branches).
+    public var section: String?
 
     public init(id: String, title: String, subtitle: String? = nil, detail: String? = nil, symbol: String? = nil, keywords: String = "",
                 badge: String? = nil, inline: Bool = false, chosen: Bool = false) {
@@ -101,6 +103,8 @@ public final class PickerModel {
 
     @ObservationIgnored private let source: @MainActor () -> [PickerEntry]
     @ObservationIgnored private let recency: @MainActor () -> [String: Date]
+    /// Changes the ranked rows of a query: adds what the query itself offers ("Create …"), keeps a row last.
+    @ObservationIgnored private let arrange: @MainActor (String, [PickerEntry]) -> [PickerEntry]
     @ObservationIgnored let onChoose: @MainActor (PickerEntry) -> Void
     /// A data source that does its own matching (prompt history runs FTS5); replaces fuzzy ranking. It returns the work,
     /// which runs off the main actor: the last rows stay until it's done, and Return and the arrow keys wait for it.
@@ -134,16 +138,18 @@ public final class PickerModel {
     public init(placeholder: String,
                 source: @escaping @MainActor () -> [PickerEntry],
                 recency: @escaping @MainActor () -> [String: Date] = { [:] },
+                arrange: @escaping @MainActor (String, [PickerEntry]) -> [PickerEntry] = { $1 },
                 onChoose: @escaping @MainActor (PickerEntry) -> Void) {
         self.placeholder = placeholder
         self.source = source
         self.recency = recency
+        self.arrange = arrange
         self.onChoose = onChoose
         refresh()
     }
 
     public func refresh() {
-        guard let search else { show(FuzzyMatcher.rank(source(), query: query, recency: recency())); return }
+        guard let search else { show(arrange(query, FuzzyMatcher.rank(source(), query: query, recency: recency()))); return }
         movesWhenReady = 0
         choosesWhenReady = false
         latest.run(search(query)) { [weak self] rows in
@@ -167,6 +173,11 @@ public final class PickerModel {
         self.rows = rows
         highlighted = min(highlighted, max(rows.count - 1, 0))
         if !query.isEmpty { highlighted = 0 }
+    }
+
+    /// Starts at the current choice instead of the first row.
+    func highlightChosen() {
+        if let index = rows.firstIndex(where: \.chosen) { highlighted = index }
     }
 
     public func move(_ delta: Int) {
@@ -209,15 +220,9 @@ public struct PickerView: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: theme.spacing.s) {
-                TextField(model.placeholder, text: $model.query)
-                    .textFieldStyle(.plain)
+                PickerField(model: model, onClose: onClose)
                     .font(.ui(size: theme.type.ui + 1))  // raw: the search text a step above rows
                     .focused($focused)
-                    .onKeyPress(.upArrow) { model.move(-1); return .handled }
-                    .onKeyPress(.downArrow) { model.move(1); return .handled }
-                    .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
-                    .onKeyPress(.escape) { onClose(); return .handled }
-                    .accessibilityLabel(model.placeholder)
                 if let accessory { accessory }
             }
             .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s)
@@ -231,6 +236,22 @@ public struct PickerView: View {
         // A popover opened by a click doesn't take the keyboard by itself: without this the field shows no
         // cursor and keys (Esc!) still go to the composer behind it.
         .background(TakesKeyboard { focused = true })
+    }
+}
+
+/// A Picker's search field and its keys, without a look of its own.
+struct PickerField: View {
+    @Bindable var model: PickerModel
+    let onClose: () -> Void
+
+    var body: some View {
+        TextField(model.placeholder, text: $model.query)
+            .textFieldStyle(.plain)
+            .onKeyPress(.upArrow) { model.move(-1); return .handled }
+            .onKeyPress(.downArrow) { model.move(1); return .handled }
+            .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
+            .onKeyPress(.escape) { onClose(); return .handled }
+            .accessibilityLabel(model.placeholder)
     }
 }
 

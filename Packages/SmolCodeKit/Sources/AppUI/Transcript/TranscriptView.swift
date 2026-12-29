@@ -152,6 +152,7 @@ private struct NewSessionHero: View {
     let id: SessionID
     @Environment(\.floatingInsets) private var insets
     @Environment(\.theme) private var theme
+    @State private var menu: DraftMenuKind?
 
     var body: some View {
         VStack(spacing: theme.spacing.l) {
@@ -160,12 +161,13 @@ private struct NewSessionHero: View {
                 .font(.ui(size: theme.type.title + 5, weight: .semibold)).tracking(-0.3)  // raw: the design's 22 pt
                 .foregroundStyle(.primary)
                 .allowsHitTesting(false)
-            EnvironmentCardContent(id: id)
+            EnvironmentCardContent(id: id, menu: $menu)
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.center)
         .padding(.top, insets.top).padding(.bottom, insets.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(DraftMenus(id: id, menu: $menu, bottom: insets.bottom))
         .readableColumn(theme)  // centered over the composer
     }
 }

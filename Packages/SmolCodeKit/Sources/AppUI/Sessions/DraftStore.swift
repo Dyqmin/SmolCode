@@ -48,6 +48,7 @@ final class DraftStore {
         draft.folder = folder
         draft.repo = folder.flatMap(GitRepo.find(containing:))
         draft.branch = nil
+        draft.base = nil
         draft.worktree = false
         draft.worktreePath = nil
         drafts[id] = draft
@@ -56,13 +57,20 @@ final class DraftStore {
         return true
     }
 
-    /// Picks the branch (nil: keep what's checked out) and whether it gets its own worktree. Applied at the
-    /// first prompt (`DraftCheckoutCoordinator`).
-    func setBranch(_ branch: String?, worktree: Bool, for id: SessionID) {
+    /// Picks the branch (nil: keep what's checked out), the one it's to be made from if it's new, and whether the Session
+    /// gets its own worktree. Applied at the first prompt (`DraftCheckoutCoordinator`).
+    func setBranch(_ branch: String?, from base: String? = nil, worktree: Bool, for id: SessionID) {
         guard var draft = drafts[id] else { return }
+        draft.base = base
         draft.branch = branch == draft.repo?.currentBranch && !worktree && !switching.contains(id) ? nil : branch
         draft.worktree = worktree
         drafts[id] = draft
+    }
+
+    /// The worktree switch: the branch stays as picked.
+    func setWorktree(_ on: Bool, for id: SessionID) {
+        guard let draft = drafts[id] else { return }
+        setBranch(draft.branch ?? draft.repo?.currentBranch, from: draft.base, worktree: on, for: id)
     }
 
     /// What was typed as the first prompt, for the name of the worktree it asked for.
@@ -133,6 +141,15 @@ final class DraftStore {
         let recent = (try? store.recentFolders(limit: 20, excluding: scratch.path)) ?? []
         return ((defaults.stringArray(forKey: "recentFolders") ?? []) + workspaceRepos + recent)
             .filter { !$0.hasPrefix(scratch.path) && seen.insert($0).inserted }
+    }
+
+    /// The folder a typed or pasted path (`/…`, `~…`) leads to. Nil when it's no path, or no folder is there.
+    static func folder(typed text: String) -> URL? {
+        guard text.hasPrefix("/") || text.hasPrefix("~") else { return nil }
+        let path = URL(fileURLWithPath: (text as NSString).expandingTildeInPath).standardizedFileURL.path
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else { return nil }
+        return URL(fileURLWithPath: path)
     }
 
     /// By Workspace ID; an empty path is No folder.

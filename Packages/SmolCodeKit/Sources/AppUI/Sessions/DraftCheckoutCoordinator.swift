@@ -44,15 +44,17 @@ final class DraftCheckoutCoordinator {
                 continue  // done, unless another folder was picked
             }
             guard let branch = draft.branch, branch != repo.currentBranch else { return }
-            if try await switchBranch(for: id, to: branch, of: folder, in: repo) { return }
+            if try await switchBranch(for: id, to: branch, from: draft.base, of: folder, in: repo) { return }
         }
     }
 
     private func makeWorktree(for id: SessionID, _ draft: NewSessionDraft, of folder: URL, in repo: GitRepo) async throws {
-        guard let base = draft.branch ?? repo.currentBranch else { throw DraftCheckoutError.detached }
-        let name = RepoWorktrees.name(for: draft.task, fallback: base, suffix: String(id.rawValue.prefix(6)).lowercased())
+        guard let base = draft.base ?? draft.branch ?? repo.currentBranch else { throw DraftCheckoutError.detached }
+        // A branch the user named keeps its name; otherwise the worktree's.
+        let named = draft.base == nil ? nil : draft.branch
+        let name = RepoWorktrees.name(for: draft.task, fallback: named ?? base, suffix: String(id.rawValue.prefix(6)).lowercased())
         do {
-            let path = try await repo.addWorktree(named: name, newBranch: "\(AppIdentity.name.lowercased())/\(name)", from: base)
+            let path = try await repo.addWorktree(named: name, newBranch: named ?? "\(AppIdentity.name.lowercased())/\(name)", from: base)
             worktreeMade(path)
             drafts.worktreeMade(at: path, from: folder, for: id)
         } catch {
@@ -60,8 +62,8 @@ final class DraftCheckoutCoordinator {
         }
     }
 
-    /// False: something else was chosen meanwhile, which is still to be done.
-    private func switchBranch(for id: SessionID, to branch: String, of folder: URL, in repo: GitRepo) async throws -> Bool {
+    /// Switches to `branch`, made from `base` if it's new. False: something else was chosen meanwhile, which is still to be done.
+    private func switchBranch(for id: SessionID, to branch: String, from base: String?, of folder: URL, in repo: GitRepo) async throws -> Bool {
         let name = folder.lastPathComponent, original = (branch: repo.currentBranch, commit: repo.head)
         var isStillChosen: Bool { drafts[id].map { $0.folder == folder && $0.branch == branch && !$0.worktree } ?? true }
         if isInUse(repo.root, except: id) { throw DraftCheckoutError.busy(branch: branch, folder: name) }
@@ -71,10 +73,10 @@ final class DraftCheckoutCoordinator {
             let changed = try await repo.hasTrackedChanges()
             guard isStillChosen else { return false }
             if changed { throw DraftCheckoutError.uncommitted(branch: branch, folder: name) }
-            try await repo.switchBranch(branch)
+            if let base { try await repo.createBranch(branch, from: base) } else { try await repo.switchBranch(branch) }
             if isStillChosen { return true }
         } catch {
-            if isStillChosen { throw error is DraftCheckoutError ? error : DraftCheckoutError.git("Couldn't switch \(name) to \(branch)", error) }
+            if isStillChosen { throw error is DraftCheckoutError ? error : DraftCheckoutError.git(base.map { "Couldn't create \(branch) from \($0)" } ?? "Couldn't switch \(name) to \(branch)", error) }
         }
         // Another branch of the same folder is switched to from here.
         if let now = drafts[id], now.folder == folder, now.branch != nil, !now.worktree { return false }

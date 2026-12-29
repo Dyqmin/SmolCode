@@ -185,7 +185,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
   the only place they're switched. Every row's icon sits in one fixed-width column at the same inset
   (`CardIcon`, `CardRowButtonStyle`, ADR 0135). A new Session
-  shows it whatever the button says, in the center under "What are we working on?", with the folder and branch pickers. The transcript and composer column stays centered in the panel
+  shows it whatever the button says, in the center under "What are we working on?", 388 pt wide, with a folder row, a branch row (a long name wraps) and a New
+  worktree switch, a caption under it while on. The folder and branch rows open **attached menus** (`DraftMenus`): a raised panel as wide as the card, `spacing.xs` below the
+  row, which stays washed; at most 372 pt tall; a 48 pt search line whose icon and text sit in the card's columns, a hairline, 34 pt rows with
+  no icons (radius `medium`; `Wash.on` highlighted, `Wash.hover` under the pointer), section headings in `uiSmall`, details trailing, the check mark last. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height. The card sits `spacing.m` from the panel's top and trailing
   edges, and further in by the scroller's width only when scroll bars always show; narrow windows hide the card.

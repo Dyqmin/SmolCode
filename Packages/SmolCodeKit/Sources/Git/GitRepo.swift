@@ -66,6 +66,32 @@ public struct GitRepo: Sendable, Equatable {
         _ = try await git("switch", "--no-guess", branch)
     }
 
+    /// `git switch -c <branch> <base>`: a new branch that follows no remote one.
+    public func createBranch(_ branch: String, from base: String) async throws {
+        _ = try await git("switch", "--no-track", "-c", branch, base)
+    }
+
+    /// The branch new ones start from: `origin`'s default if it's among `branches`, else `main` or `master`, else the
+    /// checked-out one. Reads files only.
+    public func defaultBranch(among branches: [String]) -> String? {
+        let file = commonDir.appending(path: "refs/remotes/origin/HEAD"), prefix = "ref: refs/remotes/origin/"
+        let line = (try? String(contentsOf: file, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let remote = line.hasPrefix(prefix) ? [String(line.dropFirst(prefix.count))] : []
+        return (remote + ["main", "master"]).first(where: branches.contains) ?? currentBranch
+    }
+
+    /// What was typed as a branch name git accepts (`git check-ref-format --branch`), spaces as dashes. Nil when it can't be one.
+    public static func branchName(from text: String) -> String? {
+        let name = text.split(whereSeparator: \.isWhitespace).joined(separator: "-")
+        guard !name.isEmpty, name != "@", name != "HEAD", !name.hasPrefix("-"), !name.hasSuffix("."),
+              !name.contains(".."), !name.contains("@{"),
+              !name.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F || "~^:?*[\\".unicodeScalars.contains($0) }),
+              name.split(separator: "/", omittingEmptySubsequences: false)
+                  .allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && !$0.hasSuffix(".lock") })
+        else { return nil }
+        return name
+    }
+
     /// Checks out a commit without a branch (`git switch --detach`).
     public func detach(at commit: String) async throws {
         _ = try await git("switch", "--detach", commit)

@@ -383,7 +383,12 @@ struct EnvironmentCard: View {
 struct EnvironmentCardContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    static let width: CGFloat = 280
+    /// In the center of a new Session's screen, where branch names need the room.
+    static let draftWidth: CGFloat = 388
     let id: SessionID
+    /// The open menu of a new Session's card (`DraftMenus`).
+    var menu: Binding<DraftMenuKind?> = .constant(nil)
 
     var body: some View {
         let env = model.environment(for: id)
@@ -402,11 +407,15 @@ struct EnvironmentCardContent: View {
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = draft == nil ? model.changes.totals.flatMap { $0.files > 0 ? $0 : nil } : nil
             if draft != nil || branch != nil || totals != nil || model.connectorFolder(of: id) != nil {
-                Hairline().padding(.horizontal, theme.spacing.xs)
+                // The folder's row is washed right below it while its menu is open.
+                Hairline().padding(.horizontal, theme.spacing.xs).opacity(menu.wrappedValue == .folder ? 0 : 1)
             }
             if let draft {
-                FolderChip(id: id)
-                if draft.repo != nil { BranchChip(id: id) }
+                FolderRow(id: id, menu: menu)
+                if draft.repo != nil {
+                    BranchRow(id: id, menu: menu)
+                    DraftWorktreeRow(id: id)
+                }
             } else if let branch {
                 row {
                     CardIcon(symbol: "arrow.triangle.branch")
@@ -443,7 +452,7 @@ struct EnvironmentCardContent: View {
             }
         }
         .padding(theme.spacing.s)
-        .frame(width: 280)
+        .frame(width: draft == nil ? Self.width : Self.draftWidth)
         .font(.ui(size: theme.type.ui))
         .fieldSurface(theme, radius: theme.radius.l)
     }
@@ -471,11 +480,13 @@ struct CardIcon: View {
 struct CardRowButtonStyle: ButtonStyle {
     var fill = false
     var selected = false
+    /// A long label takes more lines instead of being cut (a new Session's branch).
+    var wraps = false
 
     static func inset(_ theme: Theme) -> CGFloat { theme.spacing.s + theme.spacing.xxs }
     static func gap(_ theme: Theme) -> CGFloat { theme.spacing.s + theme.spacing.xxs }
 
-    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration, fill: fill, selected: selected) }
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration, fill: fill, selected: selected, wraps: wraps) }
 
     private struct RowBody: View {
         @Environment(\.theme) private var theme
@@ -483,6 +494,7 @@ struct CardRowButtonStyle: ButtonStyle {
         let configuration: Configuration
         let fill: Bool
         let selected: Bool
+        let wraps: Bool
         @State private var hovering = false
 
         var body: some View {
@@ -491,7 +503,8 @@ struct CardRowButtonStyle: ButtonStyle {
                 .foregroundStyle(enabled ? .textSecondary : .textQuaternary)
                 .padding(.horizontal, CardRowButtonStyle.inset(theme))
                 .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
-                .frame(height: theme.controls.bar + theme.spacing.xxs)
+                .padding(.vertical, wraps ? theme.spacing.xs : 0)
+                .frame(minHeight: theme.controls.bar + theme.spacing.xxs, maxHeight: wraps ? nil : theme.controls.bar + theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
                     .fill(Color.primary.opacity(configuration.isPressed ? Wash.pressed : selected ? Wash.on : hovering && enabled ? Wash.hover : 0)))
                 .contentShape(Rectangle())
@@ -512,7 +525,7 @@ struct ConnectorsChip: View {
         let summary = model.connectorPlace(of: id).map(model.connectors.summary) ?? "Connectors"
         Button { open = true } label: {
             CardIcon(symbol: "powerplug")
-            HStack(spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.s) {
                 Text(summary).lineLimit(1)
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }

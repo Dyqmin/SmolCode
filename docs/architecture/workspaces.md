@@ -35,12 +35,12 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
 - New Sessions (ADR 0047): the sidebar bar's New Session (⌘N) preselects the folder picked last in the open Workspace
   (`preselectedFolder(in:)`, ADR 0185; before any pick, one of its own folders); a Section's + preselects the
   Section's `defaultFolder` (else its repo). The folder picker in the new Session screen's environment card (ADRs 0185, 0199) changes it until the first prompt
-  (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
+  (recent folders, a typed or pasted path, Open Folder…, No folder). At the first prompt (`AppModel.commitDraft`) No folder gets a
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a
   repo when no Section has it), else the custom Section "No folder".
-- A new Session's branch and model (ADR 0060): under the folder picker, a branch picker (git folders only; the
-  checked-out branch read from `HEAD`); the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
+- A new Session's branch and model (ADR 0060): under the folder row, a branch row and a New worktree switch (git folders only; the
+  checked-out branch read from `HEAD`), their menus in `DraftMenus`; the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
   prompt and passed as `--model`. The model, effort and mode picked last in any Session start the next new
   Session (ADR 0156; Plan and Bypass excepted), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
   its own shows and starts with the last picks. The branch applies at the first prompt
@@ -49,7 +49,8 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   while git works, the last choice counts and the folder that was left gets its branch back), or with **New
   worktree** a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
   `RepoWorktrees.name`, from the first prompt's words and the Session's ID; `GitRepo.excludeWorktrees` first adds the folder
-  to `info/exclude`). The worktree is the cwd; the Session files under the repo's Section.
+  to `info/exclude`). A branch the user named in the menu ("Create …", `NewSessionDraft.base`) is made then too, with `git switch -c` or as the
+  worktree's branch under its own name. The worktree is the cwd; the Session files under the repo's Section.
 - The app gives a folder its branch back only while the switch is surely its own to undo. Once the folder has uncommitted changes, or another Session
   runs or starts in it, the app leaves it: **a folder that stays on the new branch then is intended, not a bug.** It never forces, stashes or tries
   again. A banner says so (`DraftCheckoutCoordinator.notices`) and stays until it's closed, whatever starts or fails meanwhile.

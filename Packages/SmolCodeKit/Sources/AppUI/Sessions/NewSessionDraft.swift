@@ -11,6 +11,8 @@ struct NewSessionDraft: Equatable {
     var repo: GitRepo?
     /// The branch to work on; nil: whatever is checked out.
     var branch: String?
+    /// `branch` doesn't exist yet: it's made from this one at the first prompt. Nil: it's there.
+    var base: String?
     /// Work in a new worktree made from the branch instead of switching the folder.
     var worktree = false
     /// What was typed as the first prompt, to name the worktree after.

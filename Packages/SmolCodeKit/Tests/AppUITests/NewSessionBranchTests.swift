@@ -81,6 +81,29 @@ struct NewSessionBranchTests {
         #expect(model.drafts[id]?.repo?.currentBranch == "feature")
     }
 
+    @Test func aNewBranchIsMadeInTheFolderOrItsWorktree() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let repo = try makeRepo(in: support)
+        model.startNewSession(folder: repo)
+        let first = try #require(model.selectedSessionID)
+        model.drafts.setBranch("supplier", from: "main", worktree: false, for: first)
+        model.drafts.setWorktree(true, for: first)
+        #expect(model.drafts[first]?.branch == "supplier" && model.drafts[first]?.base == "main")
+        try await model.draftCheckout.checkOut(first)
+        let tree = try #require(model.drafts[first]?.worktreePath)
+        #expect(GitRepo.find(containing: tree)?.currentBranch == "supplier")
+        #expect(GitRepo.find(containing: repo)?.currentBranch == "main")
+        model.draftCheckout.startEnded(first)
+
+        model.startNewSession(folder: repo)
+        let second = try #require(model.selectedSessionID)
+        model.drafts.setBranch("orders", from: "feature", worktree: false, for: second)
+        try await model.draftCheckout.checkOut(second)
+        #expect(GitRepo.find(containing: repo)?.currentBranch == "orders")
+        try await model.draftCheckout.checkOut(second)  // a retry makes nothing again
+    }
+
     @Test func theChosenModelIsPassedAndRememberedForTheNextSession() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }

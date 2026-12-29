@@ -17,6 +17,17 @@ Supersedes ADR 0158 (the card's own corner button); amends ADRs 0103 and 0185.
   button says. It holds the folder and branch pickers (ADR 0185) as rows, and Connectors. The button is disabled there,
   and in the Claude terminal, which has no card.
 
+Refined 2026-12-29 (@Dyqmin's design): **on a new Session's screen the card is wider (388 pt), and its folder and branch rows open
+menus that hang from the row**, as wide as the card and over the rest of it, instead of popovers with an arrow.
+
+- A menu is a Picker (search, ↑/↓, Return, Esc) whose text lines up with the card's. It's only as tall as its rows need and ends
+  above the composer. A click elsewhere closes it.
+- **Folder:** a pasted or typed path offers that folder. A folder's place is shown only when another has the same name. Open
+  Folder… is a button beside the search, No folder the last row, below a line.
+- **Branch:** the checked-out one first, then the recent ones; long names wrap. A new one can be made from the search (ADR 0060).
+- **New worktree is a row of the card,** no longer a switch inside the branch menu, so the choice shows without opening
+  anything. The branch row then says "New branch from …".
+
 ## Why
 
 Over a transcript the card takes room from the reading column for facts that are rarely needed. Before the first prompt
