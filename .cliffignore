@@ -5,3 +5,5 @@
 # The send animation, dropped in bc6688d before any release.
 ec7068eff01d27073ed781337540fc6b8377ebf5
 41bb1bbab4203671ce596912d43bc49dca069315
+# The menus' own motion on a new Session's card, replaced by the model menu's popover in 7b69097 before any release.
+60792f2b621d3842318f70c82f190ff73acf969d
