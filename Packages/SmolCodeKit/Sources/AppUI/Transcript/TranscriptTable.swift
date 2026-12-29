@@ -423,8 +423,7 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            ScrollCounters.count(\.shown)
-            return ScrollCounters.timing(\.show) { cell(of: row, in: tableView) }
+            ScrollCounters.row { cell(of: row, in: tableView) }
         }
 
         private func cell(of row: Int, in tableView: NSTableView) -> NSView {

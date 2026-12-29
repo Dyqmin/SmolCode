@@ -31,7 +31,7 @@
 #                                         speed, without the accessibility calls of `smooth`: rows never shown (first), the same
 #                                         way again (again), back (back), and 100 rows with everything about them cached (warm);
 #                                         per pass, frames, the times between them, CPU, and what was decoded, built, measured
-#                                         (SCROLL_SESSION: long; SCROLL_ARGS: extra launch arguments; PROFILE=1: Time Profiler on
+#                                         (SCROLL_PASSES: first,back,... for others or another order; SCROLL_SESSION: long; SCROLL_ARGS: extra launch arguments; PROFILE=1: Time Profiler on
 #                                         run 1, PROFILE_AFTER seconds after launch for PROFILE_SECS)
 #   scripts/dev/perf resize NAME [RUNS]   a live resize of the bench Session's window (the app's -resizeBenchPath:
 #                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):
@@ -329,10 +329,10 @@ PY
     for run in $(seq 1 $runs); do
       out=$PERF/scroll-$n-$run.txt; rm -f $out
       session=$BENCH_SESSION; [ "$SCROLL_SESSION" = long ] && session=$LONG_SESSION
-      launch $n $sup $PERF/projects $session -scrollBenchPath $out -scrollBenchQuit YES ${=SCROLL_ARGS}
+      launch $n $sup $PERF/projects $session -scrollBenchPath $out -scrollBenchQuit YES ${SCROLL_PASSES:+-scrollBenchPasses} ${SCROLL_PASSES} ${=SCROLL_ARGS}
       sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
       [ -n "$PROFILE" ] && [ $run = 1 ] && { sleep ${PROFILE_AFTER:-5}; $0 profile scroll-$n ${PROFILE_SECS:-14} >/dev/null & }
-      for _ in $(seq 1 240); do [ -s $out ] && break; sleep 0.5; done
+      for _ in $(seq 1 600); do [ -s $out ] && break; sleep 0.5; done  # each pass gives up after a minute
       [ -n "$PROFILE" ] && [ $run = 1 ] && wait
       [ -s $out ] && sed "s/^/$n run$run /" $out || echo "$n run$run no result (timed out)"
       quit_all
