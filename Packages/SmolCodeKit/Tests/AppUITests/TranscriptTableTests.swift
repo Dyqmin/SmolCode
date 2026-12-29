@@ -224,6 +224,29 @@ struct TranscriptTableTests {
         #expect(worst <= 1, "a row on screen jumped by \(worst) pt in \(steps) steps")
     }
 
+    /// The rows a scroll is about to show are measured before they come into view, and only those: not without a scroll, and no
+    /// further than a few.
+    @Test func onlyTheNextRowsOfAScrollAreMeasuredAhead() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        let clip = shown.scroll.contentView, table = shown.table, heights = shown.coordinator.heights, rows = shown.coordinator.transcript.rows
+        try await settle(shown)
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown, passes: 20)
+        try #require(clip.bounds.minY > 2_000)
+        func measured() -> [Int] { rows.indices.filter { heights.measuredHeight(heights.key(rows[$0])) != nil } }
+        let before = measured()
+        try await settle(shown, passes: 20)
+        #expect(measured() == before)
+        for _ in 0..<30 {
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - 2))
+            shown.scroll.reflectScrolledClipView(clip)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let new = Set(measured()).subtracting(before), first = table.rows(in: table.visibleRect).lowerBound
+        #expect(!new.isEmpty && new.allSatisfy { (first - 8..<first + 8).contains($0) }, "\(new.sorted()) with \(first) at the top")
+        #expect(new.contains(first - 1) || before.contains(first - 1))
+    }
+
     /// A prompt never shown counted as three lines, however long: a pasted text of 18,000 pt took a quarter of the scroller's
     /// track with it when it was scrolled into view.
     @Test func aLongPromptHardlyChangesTheDocumentsHeightOnceShown() async throws {

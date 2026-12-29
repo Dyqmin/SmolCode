@@ -32,6 +32,12 @@ affects: [docs/architecture/read-model.md]
   what was being read by hundreds of points. If rows turn out so much shorter that the view is past the end, it goes back to
   the end. The place no longer depends on the estimates: made a hundred times too small or too large, they move nothing on
   screen (`wildlyWrongEstimatesMoveNothingOnScreen`).
+- **Extended 2026-12-29: the next few rows of a scroll are measured before they're shown** (`TranscriptRowsAhead`), one at a time,
+  after a frame went to the screen and only if half of it is left; at most 8 rows past the screen, in the scroll's direction,
+  and nothing when nobody scrolls. Decoded, built, measured and shown in one frame, a row took longer than the 8 ms a 120 Hz
+  display gives: scrolling onto new rows missed 13 % of the frames, and misses 4 to 5 % now, for 2 % more CPU time (Release,
+  three runs each). It isn't the background measuring turned down below: that went through whole transcripts nobody might
+  scroll.
 
 ## Why
 

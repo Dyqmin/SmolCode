@@ -20,13 +20,15 @@ final class TranscriptScrollPosition {
     var isMeasured: (Int) -> Bool = { _ in true }
 
     /// The user scrolled up last, not down. The app's own moves don't count.
-    private var goesUp = false
+    private(set) var goesUp = false
     private var lastY: CGFloat = 0
 
-    func scrolled() {
-        guard let y = table?.enclosingScrollView?.contentView.bounds.minY, abs(y - lastY) > 0.5 else { return }
+    /// False: it was the app that moved it, or it didn't move.
+    func scrolled() -> Bool {
+        guard let y = table?.enclosingScrollView?.contentView.bounds.minY, abs(y - lastY) > 0.5 else { return false }
         goesUp = y < lastY
         lastY = y
+        return true
     }
 
     private func scroll(to y: CGFloat, _ scroll: NSScrollView) {

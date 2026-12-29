@@ -166,8 +166,9 @@ struct TranscriptTable: NSViewRepresentable {
         let builder: TranscriptRowBuilder
         let heights: TranscriptRowHeights
         let position = TranscriptScrollPosition()
+        private let ahead = TranscriptRowsAhead()
         let resize: TranscriptResize
-        weak var table: NSTableView? { didSet { position.table = table } }
+        weak var table: NSTableView? { didSet { position.table = table; ahead.view = table } }
         var generation = -1
         private var contentID: Int?
         var reduceMotion = false
@@ -186,6 +187,8 @@ struct TranscriptTable: NSViewRepresentable {
             resize = TranscriptResize(transcript: transcript, heights: heights, position: position)
             super.init()
             position.isMeasured = { [weak self] in self?.isMeasured($0) ?? true }
+            ahead.next = { [weak self] in self?.nextUnmeasured(within: $0) }
+            ahead.measure = { [weak self] in self?.measureAhead($0) }
             resize.onSettled = { [weak self] in self?.trace("remeasured") }
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
@@ -395,7 +398,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func scrolled() {
             trace("scroll")
-            position.scrolled()
+            if position.scrolled(), !resize.isResizing { ahead.scrolled() }
             guard position.isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
             onSeenEnd?(transcript.readOffset)
         }
@@ -403,6 +406,21 @@ struct TranscriptTable: NSViewRepresentable {
         /// Of the table's rows; the tail's are always measured.
         private func isMeasured(_ row: Int) -> Bool {
             row >= transcript.rows.count || heights.measuredHeight(heights.key(transcript.rows[row])) != nil
+        }
+
+        /// The nearest row the scroll is heading for that isn't measured.
+        private func nextUnmeasured(within reach: Int) -> Int? {
+            guard let table, pendingHeightRows.isEmpty, !resize.isResizing else { return nil }
+            let visible = table.rows(in: table.visibleRect), count = transcript.rows.count
+            return position.goesUp ? (max(0, visible.lowerBound - reach)..<max(0, min(visible.lowerBound, count))).last { !isMeasured($0) }
+                : (min(visible.upperBound, count)..<min(visible.upperBound + reach, count)).first { !isMeasured($0) }
+        }
+
+        private func measureAhead(_ row: Int) {
+            let r = transcript.rows[row]
+            heights.measure(r, heights.key(r), at: resize.layoutWidth)
+            pendingHeightRows.insert(row)
+            flushHeights()
         }
 
         private func flushHeights() {

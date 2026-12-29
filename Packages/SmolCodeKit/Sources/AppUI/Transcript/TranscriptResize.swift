@@ -62,6 +62,9 @@ final class TranscriptResize: NSObject {
     /// The width `remeasureAll` last applied (`heights.width` also moves when a row is measured at a new width).
     private var remeasuredWidth: CGFloat = -1
 
+    /// A resize goes on, or its end is still to come.
+    var isResizing: Bool { frozen || resizePending }
+
     /// The table's question. `tail`: the rows below the transcript's.
     func height(ofRow row: Int, tail: [TailRow]) -> CGFloat {
         if !resizePending, !frozen, abs(layoutWidth - heights.width) > 0.5 { heights.invalidate(width: layoutWidth) }
