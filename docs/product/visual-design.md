@@ -257,7 +257,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   reply text, padding `ml` × `m`; hover adds the hover wash, a pointing hand, the full path as help. A click opens the
   file's changes in the Changes tab.
 - **Nested Sessions** (ADR 0205): the offer and Suggested task cards have the Next step's hairline card: a caption, the
-  title, for a suggestion two lines of its brief, where it will work ("In this folder" / "New worktree"), then Options at the
+  title, for a suggestion two lines of its brief, where it will work ("In this folder" / "Worktree"), then Options at the
   start and the two buttons at the end, the one that starts it `.washProminent`. The offer has a "Don't ask again" menu beside
   Options (ADR 0205). A started one is a filled row (4% wash,
   `radius.bubble`): title over what it does now, one line each, then model, Attention dot, chevron; "Needs input" in the

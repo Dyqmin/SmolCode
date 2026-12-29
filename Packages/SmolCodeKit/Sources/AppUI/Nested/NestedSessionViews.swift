@@ -167,7 +167,7 @@ private struct NestedPlaceLine: View {
     let record: NestedSessionRecord
 
     var body: some View {
-        Label(record.worktree ? "New worktree" : "In this folder", systemImage: record.worktree ? "arrow.triangle.branch" : "folder")
+        Label(record.worktree ? "Worktree" : "In this folder", systemImage: record.worktree ? "arrow.triangle.branch" : "folder")
             .font(.ui(.caption)).foregroundStyle(.textSecondary)
     }
 }
@@ -281,7 +281,7 @@ private struct NestedOptionsForm: View {
             let driver = model.driver(of: r.parent), models = driver.childModels(of: r.parent)
             Form {
                 LabeledContent("Folder", value: folder?.lastPathComponent ?? "Unknown")
-                Toggle("New worktree", isOn: options.worktree).disabled(!hasRepo)
+                Toggle("Worktree", isOn: options.worktree).disabled(!hasRepo)
                     .help(hasRepo ? "Its own checkout on a new branch, in .claude/worktrees" : "This folder isn’t a git repository")
                 Picker("Model", selection: options.model) {
                     Text("Same as here (\(model.currentModelName(r.parent)))").tag(String?.none)
