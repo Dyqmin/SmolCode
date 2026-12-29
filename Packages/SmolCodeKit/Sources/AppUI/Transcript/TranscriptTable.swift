@@ -230,7 +230,9 @@ struct TranscriptTable: NSViewRepresentable {
         func tableViewColumnDidResize(_ notification: Notification) { resize.columnDidResize(from: notification.userInfo?["NSOldWidth"] as? NSNumber) }
 
         /// The transcript's rows the table was last told about.
-        private var shownRows: [TranscriptRow] = []
+        private var shownRows: [TranscriptRow] = [] {
+            didSet { (table?.enclosingScrollView as? TranscriptScrollView)?.shown = (ObjectIdentifier(transcript), shownRows.count) }
+        }
 
         /// The transcript changed (lines arrived, a turn started or ended). When only its end did, the table hears about
         /// those rows alone: the others keep their cells and the heights the table has (it forgets every height on a

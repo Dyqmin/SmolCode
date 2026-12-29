@@ -11,6 +11,8 @@ final class TranscriptScrollView: PanelScrollView {
     /// Called when a tile is done, the table at its final width (`Coordinator.scrollViewDidTile`).
     var didTile: (@MainActor () -> Void)?
     var didHide: (@MainActor () -> Void)?
+    /// The transcript whose rows the table shows, and how many (`SwitchBench`).
+    var shown: (transcript: ObjectIdentifier, rows: Int)?
     /// Inside a tile the clip view takes its new frame before its new insets, so the table first passes through a width it
     /// doesn't keep: the new frame less the old insets (776 → 146 → 776 pt when the Files panel opens beside a wide
     /// Session, 776 → 771 → 776 on a 5 pt step of a live resize narrowing a wide window).

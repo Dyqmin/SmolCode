@@ -8,8 +8,10 @@ import AppCore
 /// selection to the first display frame that shows the new transcript's rows (`shown_ms`); `select_ms` is the select
 /// call itself, `rows_ms` until the transcript's outline is read, `hitch_ms` the longest gap between display frames from
 /// the selection until 0.5 s after it is shown, and `cpu_ms` the process's CPU time over the whole gap. The first visit
-/// of each Session is reported apart (`_cold`): the later ones find the file in the page cache. One line per Session
-/// and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
+/// of each Session is reported apart (`_cold`): the later ones find the file in the page cache. `wrong` counts the frames
+/// that still showed another Session's rows, `blank` those that showed none. With `-switchBenchScroll F` each Session is
+/// scrolled to F of its length at its first visit, and `moved_pt` is the furthest what was read then is from its place at a
+/// later one (-1: another row). One line per Session and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
 @MainActor
 final class SwitchBench: NSObject {
     private static var started = false
@@ -20,11 +22,12 @@ final class SwitchBench: NSObject {
     private var link: CADisplayLink?
     private weak var window: NSWindow?
 
-    private struct Sample { var id: SessionID; var cold: Bool; var select = 0.0, rows = -1.0, shown = -1.0, hitch = 0.0, cpu = 0.0 }
+    private struct Sample { var id: SessionID; var cold: Bool; var select = 0.0, rows = -1.0, shown = -1.0, hitch = 0.0, cpu = 0.0, wrong = 0, blank = 0, moved: Double? }
     private var samples: [Sample] = []
     private var current: Sample?
     private var t0 = 0.0, cpu0 = 0.0, lastFrame = 0.0
-    private var oldTable: ObjectIdentifier?, oldRowCount = -1
+    private var places: [SessionID: (row: Int, y: CGFloat)] = [:]
+    private let scrollTo = UserDefaults.standard.double(forKey: "switchBenchScroll")
     private var visited: Set<SessionID> = []
 
     static func startIfAsked() {
@@ -62,9 +65,6 @@ final class SwitchBench: NSObject {
         if let current { samples.append(current); self.current = nil }
         guard i < rounds * ids.count, let model = AppModel.current else { finish(); return }
         let id = ids[i % ids.count]
-        let table = window?.contentView.flatMap(Self.transcript(in:))
-        oldTable = table.map(ObjectIdentifier.init)
-        oldRowCount = table?.numberOfRows ?? -1
         var sample = Sample(id: id, cold: !visited.contains(id))
         visited.insert(id)
         cpu0 = Self.cpuMilliseconds()
@@ -73,7 +73,15 @@ final class SwitchBench: NSObject {
         model.select(id)
         sample.select = (CACurrentMediaTime() - t0) * 1000
         current = sample
+        if scrollTo > 0, sample.cold {
+            DispatchQueue.main.asyncAfter(deadline: .now() + gap * 0.6) {
+                guard let table = self.window?.contentView.flatMap(Self.transcript(in:)), let scroll = table.enclosingScrollView else { return }
+                scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: table.frame.height * self.scrollTo))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + gap) {
+            if self.scrollTo > 0, sample.cold { self.places[id] = self.window?.contentView.flatMap(Self.transcript(in:)).map(Self.place) }
             self.current?.cpu = Self.cpuMilliseconds() - self.cpu0
             self.step(i + 1)
         }
@@ -87,12 +95,17 @@ final class SwitchBench: NSObject {
         lastFrame = now
         if s.shown < 0, let transcript = AppModel.current?.transcript, transcript.sessionID == s.id {
             if s.rows < 0, !transcript.rows.isEmpty { s.rows = ms(now) }
-            if s.rows >= 0, let table = window?.contentView.flatMap(Self.transcript(in:)),
-               table.numberOfRows >= transcript.rows.count,
-               ObjectIdentifier(table) != oldTable || table.numberOfRows != oldRowCount,
+            let table = window?.contentView.flatMap(Self.transcript(in:))
+            let shown = (table?.enclosingScrollView as? TranscriptScrollView)?.shown
+            if let shown, shown.rows > 0, shown.transcript != ObjectIdentifier(transcript) { s.wrong += 1 } else if (shown?.rows ?? 0) == 0 { s.blank += 1 }
+            if s.rows >= 0, let table, let shown, shown.transcript == ObjectIdentifier(transcript), shown.rows == transcript.rows.count,
                Self.showsCells(table) {
                 CATransaction.flush()
                 s.shown = ms(CACurrentMediaTime())
+                if let old = places[s.id] {
+                    let new = Self.place(table)
+                    s.moved = new.row == old.row ? abs(new.y - old.y) : -1
+                }
             }
         }
         current = s
@@ -104,11 +117,13 @@ final class SwitchBench: NSObject {
         func mean(_ v: [Double]) -> Double { v.isEmpty ? -1 : v.reduce(0, +) / Double(v.count) }
         func line(_ name: String, _ all: [Sample]) -> String {
             let cold = all.filter(\.cold), warm = all.filter { !$0.cold }
-            let shown = warm.map(\.shown).sorted()
-            return String(format: "%@ switches=%d shown_cold_ms=%.0f shown_ms=%.1f shown_max_ms=%.0f rows_ms=%.1f select_ms=%.2f hitch_cold_ms=%.0f hitch_ms=%.1f hitch_max_ms=%.0f cpu_ms=%.0f missed=%d",
+            let shown = warm.map(\.shown).sorted(), moved = warm.compactMap(\.moved)
+            return String(format: "%@ switches=%d shown_cold_ms=%.0f shown_ms=%.1f shown_max_ms=%.0f rows_ms=%.1f select_ms=%.2f hitch_cold_ms=%.0f hitch_ms=%.1f hitch_max_ms=%.0f cpu_ms=%.0f missed=%d wrong=%d blank=%.1f moved_pt=%@",
                           name, all.count, mean(cold.map(\.shown)), mean(shown), shown.last ?? -1, mean(warm.map(\.rows)),
                           mean(all.map(\.select)), mean(cold.map(\.hitch)), mean(warm.map(\.hitch)),
-                          warm.map(\.hitch).max() ?? -1, mean(warm.map(\.cpu)), all.filter { $0.shown < 0 }.count)
+                          warm.map(\.hitch).max() ?? -1, mean(warm.map(\.cpu)), all.filter { $0.shown < 0 }.count,
+                          all.map(\.wrong).reduce(0, +), mean(warm.map { Double($0.blank) }),
+                          moved.isEmpty ? "none" : moved.contains(-1) ? "-1" : String(format: "%.1f", moved.max()!))
         }
         var lines = ids.map { id in line(String(id.rawValue.prefix(8)), samples.filter { $0.id == id }) }
         lines.append(line("all", samples))
@@ -127,6 +142,12 @@ final class SwitchBench: NSObject {
         }
         visit(view)
         return best
+    }
+
+    /// The first row on screen and how far its top is from the view's.
+    private static func place(_ table: NSTableView) -> (row: Int, y: CGFloat) {
+        let row = table.rows(in: table.visibleRect).lowerBound
+        return (row, table.rect(ofRow: row).minY - table.visibleRect.minY)
     }
 
     /// Whether the rows in the table's visible part have their views.
