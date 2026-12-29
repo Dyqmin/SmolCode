@@ -22,8 +22,13 @@ extension ReplyTextCache {
     private static var measurers: [CGFloat: Measurer] = [:]
     private static var uses = 0
 
+    /// Narrower than a word. As a row comes into view SwiftUI asks for its text's size at 0 and 52 pt too, before the column's
+    /// width: laid out there, a letter or two to a line, it took longer than at its own.
+    static func isTooNarrow(_ width: CGFloat) -> Bool { width < 60 }
+
     /// The text's height at `width`, as `ReplyNSTextView` lays it out.
     static func height(_ doc: Document, width: CGFloat) -> CGFloat {
+        guard !isTooNarrow(width) else { return 0 }
         let w = width.rounded()
         if let h = doc.heights[w] { return h }
         uses += 1

@@ -407,6 +407,7 @@ enum PromptTextCache {
     /// The text's size laid out at most `width` wide: its widest line, not the whole width.
     static func size(_ e: Entry, width: CGFloat) -> CGSize {
         if let s = e.sizes[width] { return s }
+        guard !ReplyTextCache.isTooNarrow(width) else { return CGSize(width: width, height: 0) }
         let storage = NSTextStorage(attributedString: e.text)
         let layout = NSLayoutManager()  // TextKit 1, like the view: the tokens are attachment cells
         storage.addLayoutManager(layout)
