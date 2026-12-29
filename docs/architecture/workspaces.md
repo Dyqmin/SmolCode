@@ -39,15 +39,15 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a
   repo when no Section has it), else the custom Section "No folder".
-- A new Session's branch and model (ADR 0060): under the folder row, a branch row and a New worktree switch (git folders only; the
+- A new Session's branch and model (ADR 0060): under the folder row, a branch row and a Worktree switch (git folders only; the
   checked-out branch read from `HEAD`), their menus in `DraftMenus`; the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
   prompt and passed as `--model`. The model, effort and mode picked last in any Session start the next new
   Session (ADR 0156; Plan and Bypass excepted), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
   its own shows and starts with the last picks. The branch applies at the first prompt
   (`DraftCheckoutCoordinator.checkOut`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs or starts in the repo, which each start holds from its checkout until it's over; the prompt returns to the composer. If the folder or branch is changed
-  while git works, the last choice counts and the folder that was left gets its branch back), or with **New
-  worktree** a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
+  while git works, the last choice counts and the folder that was left gets its branch back), or with
+  **Worktree** on a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
   `RepoWorktrees.name`, from the first prompt's words and the Session's ID; `GitRepo.excludeWorktrees` first adds the folder
   to `info/exclude`). A branch the user named in the menu ("Create …", `NewSessionDraft.base`) is made then too, with `git switch -c` or as the
   worktree's branch under its own name. The worktree is the cwd; the Session files under the repo's Section.

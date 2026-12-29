@@ -332,6 +332,6 @@ not "Context" (the context window), and not "Space" (macOS Spaces).
 
 ## Worktree
 
-A git worktree the app makes for a new Session (New worktree in the environment card): a second checkout on a new
+A git worktree the app makes for a new Session (Worktree in the environment card): a second checkout on a new
 branch, in the repo's `.claude/worktrees`, so the Session doesn't touch the folder's own branch. ADRs 0060, 0204. Listed,
 with what removing each would lose, in Session ▸ Worktrees… (ADR 0061).

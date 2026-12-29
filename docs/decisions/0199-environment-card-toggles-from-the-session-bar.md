@@ -25,7 +25,7 @@ menus that hang from the row**, as wide as the card and over the rest of it, ins
 - **Folder:** a pasted or typed path offers that folder. A folder's place is shown only when another has the same name. Open
   Folder… is a button beside the search, No folder the last row, below a line.
 - **Branch:** the checked-out one first, then the recent ones; long names wrap. A new one can be made from the search (ADR 0060).
-- **New worktree is a row of the card,** no longer a switch inside the branch menu, so the choice shows without opening
+- **Worktree is a row of the card,** no longer a switch inside the branch menu, so the choice shows without opening
   anything. The branch row then says "New branch from …".
 
 ## Why

@@ -24,7 +24,7 @@ struct WorktreesSheet: View {
             Group {
                 if let rows, rows.isEmpty {
                     ContentUnavailableView("No worktrees", systemImage: "square.split.bottomrightquarter",
-                                           description: Text("Turn on New worktree in a new Session's branch chip."))
+                                           description: Text("Turn on Worktree on a new Session's screen."))
                 } else if let rows {
                     List(rows) { row in line(row) }
                 } else {

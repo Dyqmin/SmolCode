@@ -71,9 +71,12 @@ private struct RaisedPanel<S: InsettableShape>: ViewModifier {
             content.glassEffect(.regular, in: shape)
         case .ink:
             content
-                .background(shape.fill(theme.palette.color(\.raised)))
+                .background {
+                    // The shape's shadow, not the content's: text and rows would cast theirs on the fill and smudge it.
+                    shape.fill(theme.palette.color(\.raised))
+                        .shadow(color: .black.opacity(shadow ? (theme.isDarkInk ? 0.55 : 0.14) : 0), radius: 18, y: 8)
+                }
                 .overlay(shape.strokeBorder(Ink.raisedEdge(theme), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(shadow ? (theme.isDarkInk ? 0.55 : 0.14) : 0), radius: 18, y: 8)
         }
     }
 }

@@ -35,16 +35,15 @@ struct BranchRow: View {
         let draft = model.drafts[id]
         let branch = draft?.branch ?? draft?.repo?.currentBranch ?? "Detached"
         DraftMenuRow(kind: .branch, symbol: "arrow.triangle.branch", menu: $menu) {
-            if let base = draft?.base {
-                Text("\(quiet("New branch "))\(Text(branch))\(quiet(" from \(base)"))").foregroundStyle(.textPrimary)
-            } else if draft?.worktree == true {
-                Text("\(quiet("New branch from "))\(Text(branch))").foregroundStyle(.textPrimary)
-            } else {
-                Text(branch).foregroundStyle(.textPrimary)
-            }
+            title(branch, base: draft?.base, worktree: draft?.worktree == true).foregroundStyle(.textPrimary)
         }
         .help(draft?.worktree == true ? "The branch the worktree is made from"
               : "The branch \(model.agentName(id)) works on. Another branch is checked out at the first message.")
+    }
+
+    private func title(_ branch: String, base: String?, worktree: Bool) -> Text {
+        if let base { return Text("\(quiet("New branch "))\(Text(branch))\(quiet(" from \(base)"))") }
+        return worktree ? Text("\(quiet("New branch from "))\(Text(branch))") : Text(branch)
     }
 
     private func quiet(_ text: String) -> Text { Text(text).foregroundStyle(.textSecondary) }
@@ -62,8 +61,11 @@ struct DraftWorktreeRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: CardRowButtonStyle.gap(theme)) {
                 CardIcon(symbol: "square.on.square")
-                Toggle(isOn: Binding(get: { on }, set: { model.drafts.setWorktree($0, for: id) })) {
-                    Text("New worktree").foregroundStyle(.textPrimary).frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(isOn: Binding(get: { on }, set: { on in
+                    // The card and what's around it make room together.
+                    withAnimation(theme.spring.animation(reduceMotion: reduceMotion)) { model.drafts.setWorktree(on, for: id) }
+                })) {
+                    Text("Worktree").foregroundStyle(.textPrimary).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .toggleStyle(.switch).controlSize(.small)
             }
@@ -77,7 +79,6 @@ struct DraftWorktreeRow: View {
             }
         }
         .padding(.horizontal, CardRowButtonStyle.inset(theme))
-        .animation(theme.spring.animation(reduceMotion: reduceMotion), value: on)
     }
 }
 
@@ -93,7 +94,8 @@ private struct DraftMenuRow<Label: View>: View {
         Button { menu = menu == kind ? nil : kind } label: {
             CardIcon(symbol: symbol)
             HStack(spacing: theme.spacing.s) {
-                label.lineSpacing(theme.spacing.xs).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                label.contentTransition(.identity)  // another choice replaces the text at once; only the layout moves
+                    .lineSpacing(theme.spacing.xs).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
         }
@@ -114,6 +116,7 @@ private struct DraftMenuAnchors: PreferenceKey {
 /// Draws the open menu under its row, as wide as the card, over the new Session's screen. A click elsewhere closes it.
 struct DraftMenus: ViewModifier {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     let id: SessionID
     @Binding var menu: DraftMenuKind?
@@ -127,22 +130,8 @@ struct DraftMenus: ViewModifier {
     func body(content: Content) -> some View {
         content.overlayPreferenceValue(DraftMenuAnchors.self) { anchors in
             GeometryReader { proxy in
-                if let menu, let anchor = anchors[menu] {
-                    let row = proxy[anchor], top = row.maxY + theme.spacing.xs
-                    let room = proxy.size.height - bottom - theme.spacing.s - top
-                    // The row belongs to the region: a click there closes the menu itself.
-                    ClickRegion.Marker(region: region).allowsHitTesting(false)
-                        .frame(width: row.width, height: row.height).offset(x: row.minX, y: row.minY)
-                    Group {
-                        switch menu {
-                        case .folder: FolderMenu(model: model, id: id, height: max(Self.leastHeight, min(Self.height, room)), close: close)
-                        case .branch: BranchMenu(model: model, id: id, height: max(Self.leastHeight, min(Self.height, room)), close: close)
-                        }
-                    }
-                    .frame(width: EnvironmentCardContent.draftWidth)
-                    .background { ClickRegion.Marker(region: region) }
-                    .offset(x: row.minX - theme.spacing.s, y: top)
-                    .id(menu)
+                ForEach(Array(anchors.keys), id: \.self) { kind in
+                    if let anchor = anchors[kind] { place(kind, under: proxy[anchor], in: proxy.size.height) }
                 }
             }
         }
@@ -150,6 +139,32 @@ struct DraftMenus: ViewModifier {
             if menu == nil { region.stop() } else { region.watch { self.menu = nil } }
         }
         .onDisappear { region.stop() }
+    }
+
+    /// Always there, so an opening menu grows out of its row and a closing one goes back to it.
+    @ViewBuilder private func place(_ kind: DraftMenuKind, under row: CGRect, in screen: CGFloat) -> some View {
+        let top = row.maxY + theme.spacing.xs
+        let height = max(Self.leastHeight, min(Self.height, screen - bottom - theme.spacing.s - top))
+        ZStack(alignment: .top) {
+            if menu == kind {
+                Group {
+                    switch kind {
+                    case .folder: FolderMenu(model: model, id: id, height: height, close: close)
+                    case .branch: BranchMenu(model: model, id: id, height: height, close: close)
+                    }
+                }
+                .background { ClickRegion.Marker(region: region) }
+                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
+            }
+        }
+        .frame(width: EnvironmentCardContent.draftWidth, alignment: .top)
+        .offset(x: row.minX - theme.spacing.s, y: top)
+        .animation(theme.spring.animation(reduceMotion: reduceMotion), value: menu)
+        if menu == kind {
+            // The row belongs to the region: a click there closes the menu itself.
+            ClickRegion.Marker(region: region).allowsHitTesting(false)
+                .frame(width: row.width, height: row.height).offset(x: row.minX, y: row.minY)
+        }
     }
 
     /// Chosen or Esc: the keyboard goes back to the composer. After a click elsewhere it goes where that click puts it.
@@ -161,7 +176,6 @@ struct DraftMenus: ViewModifier {
 
 /// Recent folders, any folder by its path or from the open panel, or no folder.
 private struct FolderMenu: View {
-    @Environment(\.theme) private var theme
     let model: AppModel
     let id: SessionID
     let height: CGFloat
@@ -189,10 +203,11 @@ private struct FolderMenu: View {
             let picker = PickerModel(placeholder: "Find a folder or paste a path", source: { folders },
                                      arrange: { Self.arrange($1, query: $0, current: current, none: none) }) { entry in
                 close()
+                // The card changes at once: a branch row on its way out would show the new folder's branch.
                 model.setDraftFolder(entry.id == Self.noFolder ? nil : URL(fileURLWithPath: entry.id), for: id)
             }
             picker.highlightChosen()
-            self.picker = picker
+            withTransaction(\.disablesAnimations, true) { self.picker = picker }  // it's in the menu from the first frame
         }
     }
 
@@ -241,14 +256,17 @@ private struct FolderMenu: View {
 
 /// The repo's branches, the checked-out one first, and a new one named after the search.
 private struct BranchMenu: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: AppModel
     let id: SessionID
     let height: CGFloat
     let close: () -> Void
     @State private var picker: PickerModel?
     @State private var note: String?
+    @State private var branches = Branches()
 
-    /// What git said, for the rows; empty until then.
+    /// What git said, for the rows; only the checked-out one until then.
     @MainActor private final class Branches {
         var names: [String] = []
         var base: String?
@@ -260,26 +278,31 @@ private struct BranchMenu: View {
         ZStack {
             if let picker { DraftMenu(model: picker, height: height, note: note, onClose: close) { EmptyView() } }
         }
-        .task {
-            let branches = Branches()
+        .onAppear {
+            branches.names = (model.drafts[id]?.repo?.currentBranch).map { [$0] } ?? []
             let picker = PickerModel(placeholder: "Find or create a branch", source: { entries(branches.names) },
                                      arrange: { Self.arrange($1, query: $0, names: branches.names, base: branches.base) }) { entry in
                 close()
                 let worktree = model.drafts[id]?.worktree ?? false
-                if entry.id.hasPrefix(Self.create) {
-                    model.drafts.setBranch(String(entry.id.dropFirst(Self.create.count)), from: branches.base, worktree: worktree, for: id)
-                } else {
-                    model.drafts.setBranch(entry.id, worktree: worktree, for: id)
+                withAnimation(theme.spring.animation(reduceMotion: reduceMotion)) {
+                    if entry.id.hasPrefix(Self.create) {
+                        model.drafts.setBranch(String(entry.id.dropFirst(Self.create.count)), from: branches.base, worktree: worktree, for: id)
+                    } else {
+                        model.drafts.setBranch(entry.id, worktree: worktree, for: id)
+                    }
                 }
             }
-            self.picker = picker
+            picker.highlightChosen()
+            withTransaction(\.disablesAnimations, true) { self.picker = picker }  // it's in the menu from the first frame
+        }
+        .task {
             guard let repo = model.drafts[id]?.repo else { return }
             do {
                 branches.names = try await repo.branches()
                 branches.base = repo.defaultBranch(among: branches.names)
                 note = branches.names.isEmpty ? "No branches yet" : "No matches"
-                picker.refresh()
-                if picker.query.isEmpty { picker.highlightChosen() }
+                picker?.refresh()
+                if picker?.query.isEmpty == true { picker?.highlightChosen() }
             } catch {
                 note = "Couldn't list branches: \(error)"
             }
@@ -315,6 +338,7 @@ private struct BranchMenu: View {
 /// A Picker as a menu of the card: its search and rows line up with the card's, and it's only as tall as its rows need.
 private struct DraftMenu<Accessory: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
     @State private var rowsHeight: CGFloat?
     @Bindable var model: PickerModel
@@ -328,7 +352,7 @@ private struct DraftMenu<Accessory: View>: View {
     let onClose: () -> Void
     @ViewBuilder let accessory: Accessory
 
-    private var rowHeight: CGFloat { theme.controls.bar + theme.spacing.xxs }
+    private var rowHeight: CGFloat { theme.controls.bar + theme.spacing.xs }
     private var searchHeight: CGFloat { theme.controls.bar + theme.spacing.ml }
     private var footerHeight: CGFloat { rowHeight + 2 * theme.spacing.s }
 
@@ -357,7 +381,7 @@ private struct DraftMenu<Accessory: View>: View {
                 row(pinned.element, at: pinned.offset).padding(theme.spacing.s)
             }
         }
-        .font(.ui(size: theme.type.ui))
+        .font(.ui(size: theme.type.ui + 0.5))  // raw: popover rows a half step above chrome text
         .contentShape(Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
         .raisedPanel(theme)
@@ -383,7 +407,10 @@ private struct DraftMenu<Accessory: View>: View {
                     }
                 }
                 .padding(theme.spacing.s)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    // Room first: the menu grows and shrinks to its rows, but opens at their height.
+                    withAnimation(rowsHeight == nil ? nil : theme.spring.animation(reduceMotion: reduceMotion)) { rowsHeight = height }
+                }
             }
             .frame(height: min(room, rowsHeight ?? CGFloat(rows.count) * rowHeight + 2 * theme.spacing.s))
             .onAppear { scroll(proxy, to: model.highlighted) }
@@ -426,7 +453,7 @@ private struct DraftMenuEntry: View {
             }
             .padding(.horizontal, CardRowButtonStyle.inset(theme)).padding(.vertical, theme.spacing.xs)
             .frame(minHeight: height)
-            .background(RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
                 .fill(Color.primary.opacity(highlighted ? Wash.on : hovering ? Wash.hover : 0)))
             .contentShape(Rectangle())
         }

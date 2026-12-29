@@ -44,7 +44,7 @@ private struct TranscriptContent: View {
             .overlay {
                 if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.prompts.starting[transcript.sessionID] == nil,
                    model.drafts[transcript.sessionID] != nil {
-                    NewSessionHero(id: transcript.sessionID).id(ObjectIdentifier(transcript))
+                    NewSessionHero(id: transcript.sessionID).id(transcript.sessionID)  // another folder keeps it, so its menu can close
                 }
             }
             // Runs under the floating composer and banners (the scroll view insets its content), never under the
